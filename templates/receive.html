@@ -38,7 +38,8 @@
                 </select>
             </label>
         </div>
-        {{ text('accessories','Accesorios (escriba «Ninguno» si no aplica)',request.form.get('accessories','') if editing else '',maximum=300) }}
+        {% if item.reported_accessories %}<p><strong>Accesorios declarados por el propietario:</strong> {{ item.reported_accessories }}</p>{% endif %}
+        {{ text('accessories','Accesorios recibidos (escriba «Ninguno» si no aplica)',request.form.get('accessories','') if editing else '',maximum=300) }}
         {{ area('diagnosis','Diagnóstico inicial (opcional)',request.form.get('diagnosis','') if editing else '',required=false) }}
         {{ area('work','Trabajo a realizar (opcional)',request.form.get('work','') if editing else '',required=false) }}
         <button type="submit">Admitir equipo y emitir ficha</button>

@@ -9,31 +9,40 @@
         <h2>Límite de recepción</h2>
         <form method="post" class="form-stack">
             {{ csrf() }}<input type="hidden" name="action" value="limit">
-            {{ text('cutoff','Cierre en hora de Santiago',limits.cutoff,type='datetime-local',required=false) }}
+            {{ text('cutoff','Fecha y hora de cierre',limits.cutoff,type='datetime-local',required=false) }}
             {{ text('capacity','Tope de fichas (0 para sin límite)',limits.capacity,type='number',maximum=5) }}
             <button type="submit">Guardar límite</button>
         </form>
     </section>
     <section class="panel">
         <h2>Publicar pauta técnica</h2>
-        <form method="post" class="form-stack">
+        <form method="post" class="form-stack" enctype="multipart/form-data">
             {{ csrf() }}<input type="hidden" name="action" value="checklist">
             {{ choices('activity','Tipo de servicio',activities) }}
             {{ text('year','Año',type='number',maximum=4) }}
-            {{ area('items','Ítems (uno por línea)',maximum=1800) }}
+            <label class="field">Importar archivo
+                <input type="file" name="checklist_file" accept=".pdf,.docx,.xlsx" aria-describedby="checklist-file-help">
+            </label>
+            <small id="checklist-file-help">PDF con texto, Word (.docx) o Excel (.xlsx), hasta 2 MB. Para Excel, use una columna titulada «Ítem». Si adjunta un archivo, se usarán los ítems del archivo.</small>
+            {{ area('items','Ítems manuales (uno por línea)',maximum=1800,required=false) }}
             <button type="submit">Publicar nueva versión</button>
         </form>
     </section>
 </div>
 <section class="panel">
     <h2>Pautas publicadas</h2>
-    <ul>{% for checklist in checklists %}<li>{{ checklist.activity }} · {{ checklist.year }} · Versión {{ checklist.version }}</li>{% endfor %}</ul>
+    <ul>{% for checklist in checklists %}
+        <li><a href="{{ url_for('download_checklist', checklist_id=checklist.id) }}" type="application/pdf">{{ checklist.activity }} · {{ checklist.year }} · Versión {{ checklist.version }} (PDF)</a></li>
+    {% endfor %}</ul>
 </section>
 {% endif %}
 {% if can('manage_access') %}
 <div class="grid">
     <section class="panel">
-        <h2>Crear cuenta individual</h2>
+        <h2 id="crear-cuenta">Crear cuenta individual</h2>
+        {% for category, message in get_flashed_messages(with_categories=true, category_filter=('account-success', 'account-error')) %}
+        <p class="message {{ 'error' if category == 'account-error' else 'success' }}" role="{{ 'alert' if category == 'account-error' else 'status' }}">{{ message }}</p>
+        {% endfor %}
         <p><a href="{{ url_for('manage_roles') }}">Crear roles o cambiar el rol de una cuenta</a></p>
         <form method="post" class="form-stack">
             {{ csrf() }}<input type="hidden" name="action" value="account">
@@ -47,12 +56,29 @@
         <h2>Cuentas de la jornada</h2>
         {% for user in users %}
         <div class="account"><span><strong>{{ user.username }}</strong><br>{{ roles[user.role] }} · {{ 'Activa' if user.active else 'Inactiva' }}</span>
-        {% if user.active and user.id != g.user.id %}
-        <form method="post">{{ csrf() }}<input type="hidden" name="action" value="deactivate"><input type="hidden" name="user" value="{{ user.id }}"><button class="secondary" type="submit">Desactivar</button></form>
+        {% if user.id != g.user.id %}
+        {% set action = 'deactivate' if user.active else 'reactivate' %}
+        {% set label = 'Desactivar' if user.active else 'Reactivar' %}
+        <button class="secondary account-{{ action }}" type="button" aria-haspopup="dialog"
+                aria-label="{{ label }} {{ user.username }}" data-account-id="{{ user.id }}"
+                data-account-name="{{ user.username }}" data-account-action="{{ action }}">{{ label }}</button>
         {% endif %}</div>
         {% endfor %}
     </section>
 </div>
+<dialog class="account-dialog" id="confirm-account-action" aria-labelledby="account-action-title"
+        aria-describedby="account-action-description">
+    <h2 id="account-action-title"></h2>
+    <p id="account-action-description">La cuenta <strong id="account-action-name"></strong> <span id="account-action-effect"></span></p>
+    <form method="post" class="dialog-actions">
+        {{ csrf() }}
+        <input type="hidden" name="action">
+        <input type="hidden" name="user">
+        <button class="secondary" type="submit" formmethod="dialog" autofocus>Cancelar</button>
+        <button id="account-action-confirm" type="submit"></button>
+    </form>
+</dialog>
+<script src="{{ url_for('static', filename='account-actions.js') }}" defer></script>
 {% endif %}
 {% if can('configure') %}<section class="panel"><h2>Encuesta agregada</h2>
 {% if surveys %}<ul>{% for result in surveys %}<li>Puntuación {{ result.score }} · {{ result.votes }} respuestas</li>{% endfor %}</ul>

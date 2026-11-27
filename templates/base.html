@@ -8,38 +8,77 @@
 </head>
 <body>
 <a class="skip" href="#contenido">Ir al contenido</a>
+{% macro primary_nav() %}
+    <nav aria-label="Navegación principal">
+    {% if g.user %}
+        {% if can('view_all','view_assigned') %}<a href="{{ url_for('dashboard') }}">Fichas</a>{% endif %}
+        {% if can('receive') %}<a href="{{ url_for('receive') }}">Recepción</a>{% endif %}
+        {% if can('history') %}<a href="{{ url_for('history') }}">Historial</a>{% endif %}
+        {% if can('configure','manage_access') %}<a href="{{ url_for('settings') }}">Configuración</a>{% endif %}
+        {% if can('audit') %}<a href="{{ url_for('audit_view') }}">Auditoría</a>{% endif %}
+        {% if can('manage_access') %}<a href="{{ url_for('manage_roles') }}">Roles</a>{% endif %}
+        <a href="{{ url_for('account') }}">Mi cuenta</a>
+        <form method="post" action="{{ url_for('logout') }}">
+            <input type="hidden" name="csrf" value="{{ session.csrf }}">
+            <button class="quiet" type="submit">Salir</button>
+        </form>
+    {% else %}
+        <a href="{{ url_for('register') }}">Inscripción</a>
+        <a href="{{ url_for('lookup_equipment') }}">Consultar mi equipo</a>
+        <a class="nav-action" href="{{ url_for('login') }}">Acceso del equipo <span aria-hidden="true">›</span></a>
+    {% endif %}
+    </nav>
+{% endmacro %}
 <header class="header">
     <div class="wrap bar">
         <a class="brand" href="{{ url_for('home') }}">
-            <span class="brand-mark" aria-hidden="true">PC</span>
-            <span><strong>Clínica del PC</strong><small>Proyecto académico INACAP</small></span>
+            <img src="{{ url_for('static', filename='inacap-60-blanco.png') }}" alt="INACAP 60 años" width="655" height="109">
         </a>
-        <nav aria-label="Navegación principal">
-            {% if g.user %}
-                {% if can('view_all','view_assigned') %}<a href="{{ url_for('dashboard') }}">Fichas</a>{% endif %}
-                {% if can('receive') %}<a href="{{ url_for('receive') }}">Recepción</a>{% endif %}
-                {% if can('history') %}<a href="{{ url_for('history') }}">Historial</a>{% endif %}
-                {% if can('configure','manage_access') %}<a href="{{ url_for('settings') }}">Configuración</a>{% endif %}
-                {% if can('audit') %}<a href="{{ url_for('audit_view') }}">Auditoría</a>{% endif %}
-                {% if can('manage_access') %}<a href="{{ url_for('manage_roles') }}">Roles</a>{% endif %}
-                <a href="{{ url_for('account') }}">Mi cuenta</a>
-                <form method="post" action="{{ url_for('logout') }}">
-                    <input type="hidden" name="csrf" value="{{ session.csrf }}">
-                    <button class="quiet" type="submit">Salir</button>
-                </form>
-            {% else %}
-                <a href="{{ url_for('register') }}">Inscripción</a>
-                <a href="{{ url_for('login') }}">Acceso del equipo</a>
-            {% endif %}
-        </nav>
+        <div class="header-content">
+            <p class="site-name"><a href="{{ url_for('home') }}">Clínica del PC</a> <span>Proyecto académico TI3043</span></p>
+            {{ primary_nav() }}
+        </div>
+        <details class="mobile-menu">
+            <summary>
+                <span class="menu-label">Menú principal</span>
+                <span class="menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>
+            </summary>
+            {{ primary_nav() }}
+        </details>
     </div>
 </header>
 <main class="wrap main" id="contenido" tabindex="-1">
-    {% for category, message in get_flashed_messages(with_categories=true) %}
+    {% for category, message in get_flashed_messages(with_categories=true) if category not in ('account-success', 'account-error') %}
         <p class="message {{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
     {% endfor %}
     {% block body %}{% endblock %}
 </main>
-<footer class="footer"><div class="wrap">Clínica del PC · TI3043 Ingeniería de Software</div></footer>
+<footer class="footer">
+    <div class="wrap">
+        <img class="footer-logo" src="{{ url_for('static', filename='inacap-60-blanco.png') }}"
+             alt="INACAP 60 años" width="655" height="109">
+        <div class="footer-columns">
+            <section>
+                <h2>Clínica del PC</h2>
+                <p>Proyecto académico de Ingeniería de Software TI3043.</p>
+            </section>
+            <nav aria-label="Accesos de la Clínica">
+                <h2>Accesos</h2>
+                <a href="{{ url_for('home') }}">Inicio</a>
+                <a href="{{ url_for('register') }}">Inscribir un equipo</a>
+                {% if can('view_all','view_assigned') %}
+                <a href="{{ url_for('dashboard') }}">Fichas de atención</a>
+                {% elif not g.user %}
+                <a href="{{ url_for('login') }}">Acceso del equipo</a>
+                {% endif %}
+            </nav>
+            <nav aria-label="Enlaces institucionales">
+                <h2>INACAP</h2>
+                <a href="https://portal.inacap.cl/">Portal institucional</a>
+                <a href="https://portales.inacap.cl/politicas-de-privacidad">Políticas de privacidad de INACAP</a>
+            </nav>
+        </div>
+    </div>
+</footer>
 </body>
 </html>

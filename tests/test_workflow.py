@@ -1,11 +1,14 @@
+import json
 import re
 import sqlite3
 import tempfile
 import unittest
 from contextlib import closing
+from io import BytesIO
 from pathlib import Path
 
 from app import InputError, create_app, db, normal_rut
+from pypdf import PdfReader
 from werkzeug.security import generate_password_hash
 
 
@@ -84,6 +87,13 @@ class WorkflowTest(unittest.TestCase):
         order_path = result.location
         self.assertEqual(self.receive(reception, 1).location, order_path)
         self.assertEqual(self.row("SELECT COUNT(*) FROM orders")[0], 1)
+        lookup = {"rut": "12.345.678-5", "code": self.row("SELECT token FROM registrations WHERE id=1")[0]}
+        self.owner.get("/consulta")
+        public_order = self.post(self.owner, "/consulta", lookup).text
+        self.assertIn("En trabajo", public_order)
+        self.assertNotIn("Comprobante de atención", public_order)
+        self.assertNotIn("+56900000000", public_order)
+        self.assertEqual(self.post(self.owner, "/consulta", {**lookup, "code": "incorrecto"}).status_code, 404)
         self.assertEqual(self.owner.get(order_path).status_code, 302)
         self.assertEqual(self.owner.post("/inscripcion").status_code, 400)
         self.assertEqual(self.action(reception, order_path, "initial").status_code, 403)
@@ -94,8 +104,23 @@ class WorkflowTest(unittest.TestCase):
         self.action(tech, order_path, "close", final_state="Operativo")
         self.assertEqual(self.row("SELECT stage FROM orders")[0], 2)
         self.action(tech, order_path, "initial", condition="Funciona parcialmente", details="Inicio lento", together="1")
-        self.assertIn("Pauta", tech.get(order_path).text)
-        self.action(tech, order_path, "checklist", item0="Realizado", item1="Realizado", item2="No aplica")
+        old_id = self.row("SELECT checklist_id FROM orders")[0]
+        manager = self.login("supervisor")
+        checklist_year = self.row("SELECT year FROM checklists WHERE id=?", (old_id,))[0]
+        new_checklist = {"action": "checklist", "activity": "Mantención lógica", "year": str(checklist_year),
+                         "items": "Revisar arranque y almacenamiento"}
+        self.assertEqual(self.post(manager, "/configuracion", new_checklist).status_code, 303)
+        self.assertIn("Revisar arranque y almacenamiento", tech.get(order_path).text)
+        self.action(tech, order_path, "checklist", checklist_id=str(old_id), item0="Realizado")
+        self.assertEqual(self.row("SELECT stage FROM orders")[0], 3)
+        new_id = self.row("SELECT id FROM checklists WHERE activity=? AND year=? AND version=2",
+                          ("Mantención lógica", checklist_year))[0]
+        self.action(tech, order_path, "checklist", checklist_id=str(new_id), item0="Realizado")
+        self.assertEqual(self.row("SELECT checklist_id FROM orders")[0], new_id)
+        self.assertEqual(self.post(manager, "/configuracion", {**new_checklist, "items": "Verificar nueva versión"}).status_code, 303)
+        applied = tech.get(order_path).text
+        self.assertIn("Revisar arranque y almacenamiento", applied)
+        self.assertNotIn("Verificar nueva versión", applied)
         self.action(tech, order_path, "note", note="<texto técnico>", blocking="1")
         visible = tech.get(order_path).text
         self.assertIn("&lt;texto técnico&gt;", visible)
@@ -116,6 +141,10 @@ class WorkflowTest(unittest.TestCase):
         stage, status, token = self.row("SELECT stage,status,survey_token FROM orders")
         self.assertEqual((stage, status), (9, "Cerrada"))
         self.assertIn("Operativo", tech.get(order_path + "/comprobante").text)
+        public_receipt = self.post(self.owner, "/consulta", lookup).text
+        self.assertIn("Comprobante de atención", public_receipt)
+        self.assertIn("Operativo", public_receipt)
+        self.assertNotIn("Autorización simulada", public_receipt)
         survey = f"/encuesta/{token}"
         self.assertEqual(self.owner.get(survey).status_code, 200)
         self.assertEqual(self.post(self.owner, survey, {"score": "7"}).status_code, 303)
@@ -149,6 +178,8 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(self.login("segundo").get(order_path).status_code, 200)
         self.action(manager, order_path, "cancel", reason="Simulación de retiro anticipado")
         self.assertEqual(self.row("SELECT status FROM orders")[0], "Anulada")
+        self.assertIn("<td>Anulado</td>", manager.get(order_path).text)
+        self.assertIn("Anulado · ficha", admin.get("/auditoria").text)
         backup = Path(self.folder.name) / "backup.sqlite3"
         result = self.runner.invoke(args=["backup", str(backup)])
         self.assertEqual(result.exit_code, 0, result.output)
@@ -200,6 +231,7 @@ class WorkflowTest(unittest.TestCase):
         schema = Path(__file__).resolve().parents[1].joinpath("schema.sql").read_text()
         legacy_schema = schema.replace("role TEXT NOT NULL REFERENCES roles(code),\n    active",
             "role TEXT NOT NULL CHECK(role IN ('recepcion','tecnico','supervisor','administrador','auditor')),\n    active")
+        legacy_schema = legacy_schema.replace(",\n    session_version INTEGER NOT NULL DEFAULT 0", "")
         with closing(sqlite3.connect(legacy_path)) as legacy:
             legacy.executescript(legacy_schema)
             legacy.execute("INSERT INTO users VALUES (42,?,?,?,1)",
@@ -227,7 +259,7 @@ class WorkflowTest(unittest.TestCase):
 
     def test_intake_without_equipment_data_or_power(self):
         common = {"kind": "", "brand": "", "model": "", "power": "No enciende"}
-        first = self.register("", issue="No responde al botón", **common)
+        first = self.register("", issue="No responde al botón", reported_accessories="Bolso", **common)
         second = self.register("No sé", issue="Sin imagen", **common)
         self.assertEqual((first.status_code, second.status_code), (303, 303))
         self.assertEqual(self.register("", power="desconocido").status_code, 400)
@@ -235,21 +267,34 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(self.row("SELECT COUNT(DISTINCT device_id) FROM registrations")[0], 2)
         reception = self.login("recepcion")
         candidates = self.post(reception, "/recepcion", {"rut": "12345678-5"})
-        for text in ("PRE-00001", "PRE-00002", "No responde al botón", "Sin imagen"):
+        for text in ("PRE-00001", "PRE-00002", "No responde al botón", "Sin imagen", "Bolso"):
             self.assertIn(text, candidates.text)
         self.assertNotIn("provisional:", candidates.text)
         result = self.receive(reception, 1, kind="", brand="", model="", serial="", diagnosis="", work="")
         self.assertEqual(result.status_code, 303)
         self.assertIn("No disponible", reception.get(result.location).text)
-        self.assertIn("Pendiente de diagnóstico", reception.get(result.location).text)
+        detail = reception.get(result.location).text
+        self.assertIn("Pendiente de diagnóstico", detail)
+        self.assertIn("Accesorios recibidos</dt><dd>Cargador", detail)
+        self.assertIn("Accesorios declarados</dt><dd>Bolso", detail)
+        self.assertIn("El técnico asignado", detail)
+        self.assertNotIn("Ir al paso actual", detail)
         identified = self.receive(reception, 2, serial="SERIE-RECUPERADA")
         self.assertEqual(identified.status_code, 303)
         self.assertIn("SERIE-RECUPERADA", reception.get(identified.location).text)
         first_folio, first_id = self.row("SELECT folio,device_id FROM orders ORDER BY id")
+        second_folio = self.row("SELECT folio FROM orders ORDER BY id DESC")[0]
         auditor = self.login("auditor")
-        self.assertIn(first_folio, self.post(auditor, "/historial", {"serial": first_folio.lower()}).text)
+        history = auditor.get("/historial").text
+        self.assertIn(first_folio, history)
+        self.assertIn(second_folio, history)
+        self.assertLess(history.index(second_folio), history.index(first_folio))
+        filtered = self.post(auditor, "/historial", {"serial": first_folio.lower()}).text
+        self.assertIn(first_folio, filtered)
+        self.assertNotIn(second_folio, filtered)
         tech = self.login("tecnico")
-        self.action(tech, result.location, "initial", condition="No funciona", details="No enciende", together="1")
+        self.assertIn("Ir al paso actual", tech.get(result.location).text)
+        self.action(tech, result.location, "initial", condition="No funciona", details="No enciende")
         self.assertEqual(self.row("SELECT stage FROM orders ORDER BY id")[0], 3)
         self.action(tech, result.location, "record_serial", serial="SERIE-RECUPERADA")
         self.assertIn("No disponible", tech.get(result.location).text)
@@ -297,6 +342,53 @@ class WorkflowTest(unittest.TestCase):
         result = self.owner.get("/")
         self.assertIn("frame-ancestors 'none'", result.headers["Content-Security-Policy"])
         self.assertEqual(result.headers["Cache-Control"], "no-store")
+
+    def test_checklist_uploads_and_pdf_download_permissions(self):
+        samples = Path(__file__).resolve().parents[1] / "pautas"
+        supervisor, technician = self.login("supervisor"), self.login("tecnico")
+        cases = (
+            ("pauta-mantencion-fisica.pdf", "Mantención física", "Inspeccionar la carcasa"),
+            ("pauta-mantencion-logica.docx", "Mantención lógica", "Registrar el tiempo"),
+            ("pauta-formateo.xlsx", "Formateo", "Confirmar la autorización"),
+        )
+        for name, activity, first_item in cases:
+            with self.subTest(name=name), (samples / name).open("rb") as upload:
+                data = {"action": "checklist", "year": "2099", "activity": activity,
+                        "checklist_file": (upload, name)}
+                self.assertEqual(self.post(supervisor, "/configuracion", data).status_code, 303)
+                checklist_id, items = self.row("SELECT id,items FROM checklists WHERE activity=? AND year=2099",
+                                               (activity,))
+                self.assertEqual(len(json.loads(items)), 5)
+                path = f"/configuracion/pautas/{checklist_id}/pdf"
+                self.assertIn(path, supervisor.get("/configuracion").text)
+                self.assertEqual(technician.get(path).status_code, 403)
+                with supervisor.get(path) as download:
+                    self.assertEqual(download.mimetype, "application/pdf")
+                    self.assertIn("attachment", download.headers["Content-Disposition"])
+                    self.assertIn(first_item, PdfReader(BytesIO(download.data)).pages[0].extract_text())
+        invalid = {"action": "checklist", "year": "2098", "activity": "Formateo",
+                   "checklist_file": (BytesIO(b"formato invalido"), "pauta.docx")}
+        self.assertEqual(self.post(supervisor, "/configuracion", invalid).status_code, 303)
+        self.assertIn("No se pudo leer el archivo", supervisor.get("/configuracion").text)
+        self.assertIsNone(self.row("SELECT id FROM checklists WHERE year=2098"))
+
+    def test_account_activation_requires_permission(self):
+        manager, supervisor = self.login("administrador"), self.login("supervisor")
+        settings = "/configuracion"
+        account = {"action": "account", "username": "prueba.cuenta", "password": self.password, "role": "recepcion"}
+        self.assertEqual(self.post(manager, settings, account).status_code, 303)
+        user_id = self.row("SELECT id FROM users WHERE username=?", (account["username"],))[0]
+        old_session = self.login(account["username"])
+        self.assertEqual(self.post(manager, settings, {"action": "deactivate", "user": user_id}).status_code, 303)
+        self.assertIn("Reactivar prueba.cuenta", manager.get(settings).text)
+        data = {"action": "reactivate", "user": user_id}
+        self.assertEqual(self.post(supervisor, settings, data).status_code, 403)
+        self.assertEqual(self.row("SELECT active FROM users WHERE id=?", (user_id,))[0], 0)
+        self.assertEqual(self.post(manager, settings, data).status_code, 303)
+        self.assertIn("Cuenta reactivada", manager.get(settings).text)
+        self.assertEqual(old_session.get("/recepcion").status_code, 302)
+        self.assertEqual(self.login(account["username"]).get("/recepcion").status_code, 200)
+        self.assertIsNotNone(self.row("SELECT id FROM audit WHERE action='reactivar_cuenta' AND entity_id=?", (user_id,)))
 
 
 if __name__ == "__main__":

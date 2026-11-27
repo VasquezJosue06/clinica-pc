@@ -5,11 +5,17 @@
 {% set steps = ['Inscripción por QR','Recepción','Verificación inicial','Checklist','Observaciones','Verificación posterior','Contacto','Prueba conjunta','Cierre'] %}
 <div class="page-head split">
     <div><a href="{{ url_for('dashboard') }}">← Volver a las fichas</a><h1>{{ order.folio }}</h1><p class="lede">{{ order.kind }} · {{ order.brand }} {{ order.model }}</p></div>
-    <span class="status">{{ order.status }}</span>
+    <span class="status">{{ order.status|cancellation_label }}</span>
 </div>
 <div class="workspace">
+    {% set can_advance = not order.closed and can('work') and g.user.id == order.technician %}
     <aside class="panel">
         <h2>Flujo de atención</h2>
+        {% if can_advance %}
+        <p><a href="#paso-actual">Ir al paso actual</a></p>
+        {% elif not order.closed %}
+        <p>El técnico asignado, <strong>{{ order.technician_name }}</strong>, registra los pasos de atención.</p>
+        {% endif %}
         <ol class="flow">
             {% for step in steps %}
             <li class="{{ 'complete' if loop.index <= order.stage else 'current' if loop.index == order.stage + 1 and not order.closed else '' }}"
@@ -28,7 +34,8 @@
                 <div><dt>Encendido informado</dt><dd>{{ order.power }}</dd></div>
                 {% if order.issue %}<div><dt>Motivo informado</dt><dd>{{ order.issue }}</dd></div>{% endif %}
                 <div><dt>Actividad</dt><dd>{{ order.activity }}</dd></div>
-                <div><dt>Accesorios</dt><dd>{{ order.accessories }}</dd></div>
+                <div><dt>Accesorios recibidos</dt><dd>{{ order.accessories }}</dd></div>
+                {% if order.reported_accessories %}<div><dt>Accesorios declarados</dt><dd>{{ order.reported_accessories }}</dd></div>{% endif %}
                 <div><dt>Técnico</dt><dd>{{ order.technician_name }}</dd></div>
                 <div><dt>Diagnóstico inicial</dt><dd>{{ order.diagnosis }}</dd></div>
                 <div><dt>Trabajo a realizar</dt><dd>{{ order.work }}</dd></div>
@@ -75,8 +82,8 @@
             <ul>{% for item in items %}<li>{{ item }} · {{ checked[loop.index0] }}</li>{% endfor %}</ul>
         </section>
         {% endif %}
-        {% if not order.closed and (can('work') and g.user.id == order.technician) %}
-        <section class="panel task">
+        {% if can_advance %}
+        <section class="panel task" id="paso-actual" tabindex="-1">
             <h2>{{ steps[order.stage] }}</h2>
             <form method="post" action="{{ url_for('update_order', order_id=order.id) }}" class="form-stack">
                 {{ csrf() }}
@@ -84,9 +91,10 @@
                     <input type="hidden" name="action" value="{{ 'initial' if order.stage == 2 else 'final' }}">
                     {{ choices('condition','Funcionamiento del equipo',conditions) }}
                     {{ area('details','Detalle de la verificación') }}
-                    {% if order.stage == 2 %}{{ check('together','Verifiqué el equipo junto al propietario.',required=true) }}{% endif %}
+                    {% if order.stage == 2 %}{{ check('together','Verifiqué el equipo junto al propietario (opcional).') }}{% endif %}
                 {% elif order.stage == 3 %}
                     <input type="hidden" name="action" value="checklist">
+                    <input type="hidden" name="checklist_id" value="{{ order.effective_checklist_id }}">
                     <p>{{ order.activity }} · Pauta {{ order.year }} v{{ order.version }}</p>
                     {% for item in items %}{{ choices('item' ~ loop.index0,item,['Realizado','No aplica','Pendiente']) }}{% endfor %}
                 {% elif order.stage == 4 %}

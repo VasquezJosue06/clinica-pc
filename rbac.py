@@ -8,7 +8,7 @@ PERMISSIONS = {
     "supervise": "Reasignar y anular fichas",
     "receipt": "Emitir comprobantes",
     "owner_data": "Ver nombre y RUT enmascarado del propietario",
-    "history": "Consultar historial por serie",
+    "history": "Consultar historial de equipos",
     "audit": "Consultar auditoría",
     "configure": "Configurar límites y pautas de jornada",
     "manage_access": "Administrar roles, permisos y cuentas",

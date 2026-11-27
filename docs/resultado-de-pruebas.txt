@@ -1,20 +1,22 @@
-EV3 TI3043 · Verificación desde un clon limpio
+EV3 TI3043 · Verificación de la entrega
 Fecha: 27 de noviembre de 2026
-Commit de implementación: 83fce376f03c98d6b42bbe79dc9a0017af0d64b2
-Entorno: Python 3.12.16 y Flask 3.1.3, dependencias instaladas con uv.
-Datos: ficticios, persistencia SQLite temporal.
-
-Instalación de dependencias, inicialización de SQLite y creación de cuentas
-por CLI y CSV: correctas.
+Entorno: Linux, Python 3.12 y Flask 3.1.3
+Datos: ficticios, base SQLite temporal
 
 Comando: python -m unittest discover -s tests -v
 
-test_complete_journey_roles_audit_and_survey ... ok
-test_operations_checklist_limit_reassignment_and_backup ... ok
-test_rut_validation_and_public_headers ... ok
+- Creación, desactivación y reactivación de cuentas con permiso.
+- Revocación de sesiones existentes al desactivar una cuenta.
+- Importación de pautas PDF, Word y Excel y descarga de PDF por versión.
+- Flujo de atención, consulta por RUT y código, comprobante y encuesta.
+- Aplicación de pautas vigentes y conservación de la versión guardada.
+- Cambios de rol en sesiones abiertas y migración de una base existente.
+- Recepción con datos pendientes, historial, anulación y respaldo.
+- Validación del RUT y cabeceras del sitio.
+- Seed repetible con cinco técnicos y quince equipos ficticios.
 
-Resultado: 3 pruebas aprobadas.
+Resultado: 9 pruebas aprobadas.
 
-Comprobación visual adicional de la versión de implementación: inicio e
-inscripción abiertos en el navegador local. La validación integral del
-flujo y los controles enumerados se realizó mediante las pruebas automatizadas.
+En una copia limpia se instalaron las dependencias y se ejecutaron init-db y
+seed-demo. En el navegador local se comprobó la apertura y el cierre del menú
+móvil y que Cancelar cierra el diálogo de cuenta sin desactivarla.

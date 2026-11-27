@@ -1,13 +1,13 @@
 {% macro csrf() -%}<input type="hidden" name="csrf" value="{{ session.csrf }}">{%- endmacro %}
-{% macro text(name, label, value='', type='text', maximum=200, required=true, autocomplete='off') -%}
+{% macro text(name, label, value='', type='text', maximum=200, required=true, autocomplete='off', placeholder='') -%}
 <label class="field">{{ label }}
     <input type="{{ type }}" name="{{ name }}" value="{{ value }}" maxlength="{{ maximum }}"
-           autocomplete="{{ autocomplete }}"{% if required %} required{% endif %}>
+           autocomplete="{{ autocomplete }}"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{% if required %} required{% endif %}>
 </label>
 {%- endmacro %}
-{% macro area(name, label, value='', maximum=700, required=true) -%}
+{% macro area(name, label, value='', maximum=700, required=true, placeholder='') -%}
 <label class="field">{{ label }}
-    <textarea name="{{ name }}" maxlength="{{ maximum }}" rows="3"{% if required %} required{% endif %}>{{ value }}</textarea>
+    <textarea name="{{ name }}" maxlength="{{ maximum }}" rows="3"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{% if required %} required{% endif %}>{{ value }}</textarea>
 </label>
 {%- endmacro %}
 {% macro select(name,label,options,current='') -%}
@@ -39,7 +39,7 @@
     <tr>
         <td><a href="{{ url_for('order_detail', order_id=item.id) }}">{{ item.folio }}</a></td>
         <td>{{ item.kind }} · {{ item.brand }} {{ item.model }}</td>
-        <td><span class="status">{{ item.status }}</span></td>
+        <td><span class="status">{{ item.status|cancellation_label }}</span></td>
         <td>{{ item.created }}</td>
     </tr>
     {% endfor %}
@@ -53,7 +53,7 @@
 <table>
 <thead><tr><th scope="col">Fecha y hora (UTC)</th><th scope="col">Rol</th>{% if with_user %}<th scope="col">Cuenta</th>{% endif %}<th scope="col">Acción</th></tr></thead>
 <tbody>{% for event in rows %}
-<tr><td>{{ event.created }}</td><td>{{ roles.get(event.role,event.role|capitalize) }}</td>{% if with_user %}<td>{{ event.username or '—' }}</td>{% endif %}<td>{{ event.action|replace('_',' ') }}{% if with_user %} · {{ event.entity }} {{ event.entity_id }}{% endif %}</td></tr>
+<tr><td>{{ event.created }}</td><td>{{ roles.get(event.role,event.role|capitalize) }}</td>{% if with_user %}<td>{{ event.username or '—' }}</td>{% endif %}<td>{{ event.action|cancellation_label|replace('_',' ') }}{% if with_user %} · {{ event.entity }} {{ event.entity_id }}{% endif %}</td></tr>
 {% else %}<tr><td colspan="{{ 4 if with_user else 3 }}">Sin movimientos registrados.</td></tr>{% endfor %}</tbody>
 </table>
 </div>

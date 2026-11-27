@@ -2,7 +2,7 @@
 
 Prototipo académico para Ingeniería de Software TI3043, desarrollado con **Flask 3.1.3, SQLite y Python 3.12**. Implementa los nueve pasos del Informe EV3, desde la inscripción mediante un enlace que simula el QR hasta el cierre con comprobante y encuesta opcional.
 
-Recepción valida el RUT y selecciona el equipo. El técnico registra verificaciones, checklist y observaciones. Supervisión y administración gestionan excepciones, pautas y cuentas. Auditoría consulta el historial por serie y la bitácora. La interfaz adapta la paleta institucional a un diseño propio de la Clínica. [Manual de identidad visual de INACAP](https://portales.inacap.cl/Assets/uploads/files/INACAP-MANUAL-RRSS-JV.pdf)
+Recepción valida el RUT y selecciona el equipo. El técnico registra verificaciones, checklist y observaciones. El propietario consulta el estado o el comprobante final con su RUT y código. Supervisión y administración gestionan pautas y excepciones. Auditoría consulta el historial y la bitácora. [Manual de identidad visual de INACAP](https://portales.inacap.cl/Assets/uploads/files/INACAP-MANUAL-RRSS-JV.pdf)
 
 ## Instalación y ejecución local
 
@@ -31,8 +31,7 @@ python3.12 --version
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -m flask --app app init-db
-.venv/bin/python -m flask --app app add-user administracion.demo administrador
-.venv/bin/python -m flask --app app import-users docs/cuentas-demo.csv
+.venv/bin/python -m flask --app app seed-demo
 .venv/bin/python -m flask --app app run --host 127.0.0.1 --port 8000
 ```
 
@@ -43,8 +42,7 @@ py -3.12 --version
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m flask --app app init-db
-.\.venv\Scripts\python.exe -m flask --app app add-user administracion.demo administrador
-.\.venv\Scripts\python.exe -m flask --app app import-users docs/cuentas-demo.csv
+.\.venv\Scripts\python.exe -m flask --app app seed-demo
 .\.venv\Scripts\python.exe -m flask --app app run --host 127.0.0.1 --port 8000
 ```
 
@@ -52,7 +50,7 @@ Las rutas anteriores ejecutan el Python del entorno virtual directamente, sin ac
 
 ### Abrir y usar la aplicación
 
-Abra [Clínica del PC](http://127.0.0.1:8000/). Al crear el administrador, escriba una contraseña de al menos 12 caracteres y confírmela. La terminal puede ocultar lo que escribe. El comando de importación muestra una clave inicial por cuenta. Use solo datos ficticios y guarde las claves fuera de Git.
+Abra [Clínica del PC](http://127.0.0.1:8000/) e ingrese con una de las cuentas de la tabla de demostración. Si prefiere una base sin fichas de ejemplo, después de `init-db` use `add-user` para crear una cuenta administradora e `import-users docs/cuentas-demo.csv` para cargar el resto del personal. La contraseña de una cuenta creada manualmente requiere al menos 12 caracteres.
 
 Los comandos de creación e importación se ejecutan **una vez para cada base nueva**. Para volver a abrir el proyecto, ejecute solo el último comando de su sistema. Use `Ctrl+C` para detener el servidor. La base queda en `instance/clinica.sqlite3`.
 
@@ -81,7 +79,7 @@ Con Flask iniciado, abra [Clínica del PC](http://127.0.0.1:8000/). La inscripci
 
 ### Credenciales de la demostración local
 
-Abra **Acceso del equipo** en la instancia local preparada para la demostración. Puede conservar las mismas credenciales en una base nueva ejecutando `seed-demo` justo después de `init-db`. Use el Python de `.venv` e invoque `-m flask --app app seed-demo` en lugar de `add-user` e `import-users`.
+Abra **Acceso del equipo** después de ejecutar `init-db` y `seed-demo`.
 
 | Rol | Usuario | Contraseña de demostración |
 | --- | --- | --- |
@@ -109,8 +107,9 @@ En Linux, ejecute `.venv/bin/python -m flask --app app seed-demo` para ampliar u
 
 1. Seleccione **Inscribir mi equipo**. El enlace simula la entrada por QR.
 2. Complete el formulario con un nombre ficticio, el RUT de demostración `12.345.678-5` y los datos del equipo. Puede usar un notebook de marca `Demo`, modelo `Equipo` y serie `SIM-01`. Elija un canal de contacto simulado y complete el campo correspondiente, por ejemplo `prueba@example.com` para correo.
-3. Acepte el aviso de tratamiento y marque el canal elegido. Si desea probar la encuesta al final, habilítela antes de confirmar.
-4. Presione **Confirmar inscripción** y conserve la referencia de preinscripción. Para demostrar la selección entre equipos, repita con el mismo RUT y una serie distinta, como `SIM-02`.
+3. Si desea, declare qué accesorios espera entregar. Acepte el aviso de tratamiento y marque el canal elegido. Si desea probar la encuesta al final, habilítela antes de confirmar.
+4. Presione **Confirmar inscripción** y conserve el comprobante, que incluye la referencia de preinscripción y el código de consulta. Para demostrar la selección entre equipos, repita con el mismo RUT y una serie distinta, como `SIM-02`.
+5. Desde el menú **Consultar mi equipo**, ingrese el RUT y el código del comprobante. Cada inscripción tiene su propio código. La consulta muestra el estado de la ficha y, cuando se cierra la atención, el comprobante final.
 
 **Si el equipo no enciende o faltan datos**, elija el estado de encendido y describa el problema si puede. Deje en blanco marca, modelo o serie si los desconoce. Para el tipo de equipo puede seleccionar **Por identificar**. Aunque dos equipos del mismo propietario carezcan de serie, cada inscripción recibe una referencia `PRE-…` distinta. Presente la referencia junto con el equipo.
 
@@ -118,13 +117,13 @@ En Linux, ejecute `.venv/bin/python -m flask --app app seed-demo` para ampliar u
 
 1. Ingrese como `recepcion.demo`. En **Recepción**, escriba el RUT y presione **Buscar inscripciones**.
 2. Busque el equipo por su serie y abra su preinscripción. Confirme tipo, marca, modelo y serie. Seleccione la actividad y asigne a `tecnico.demo`.
-3. Registre los accesorios. Si todavía no puede determinar el diagnóstico o el trabajo, deje esos campos en blanco y el sistema los marcará como pendientes. Presione **Admitir equipo y emitir ficha**.
+3. Registre los accesorios que realmente recibió. Si el propietario declaró accesorios, verá esa información por separado. Si todavía no puede determinar el diagnóstico o el trabajo, deje esos campos en blanco y el sistema los marcará como pendientes. Presione **Admitir equipo y emitir ficha**.
 4. Si falta la serie, verifíquela en una etiqueta u otra fuente disponible. Si sigue sin identificarse, deje la serie en blanco y use el folio `PC-…` para asociar el equipo con su ficha. **Historial** admite búsquedas por ese folio.
 
 ### Atención técnica y cierre
 
-1. Ingrese como `tecnico.demo`, abra **Fichas** y seleccione el folio asignado. **Flujo de atención** indica el paso activo. Si más tarde encuentra una serie faltante y la ficha sigue abierta, use **Registrar serie**.
-2. Registre la **verificación inicial** junto al propietario. Complete el **checklist** y guarde la pauta aplicada.
+1. Ingrese como `tecnico.demo`, abra **Fichas** y seleccione el folio asignado. **Flujo de atención** indica el paso activo. Use **Ir al paso actual** para abrir el formulario correspondiente. Si más tarde encuentra una serie faltante y la ficha sigue abierta, use **Registrar serie**.
+2. Registre la **verificación inicial**. Si la realizó junto al propietario, marque la casilla opcional. El **checklist** usa la última versión del año vigente para el servicio o la pauta más reciente de un año anterior. Al guardarlo, la ficha conserva la versión aplicada.
 3. Agregue las **observaciones** necesarias y continúe. Si una observación se marcó como bloqueante, documente su solución con **Registrar resolución** antes de cerrar.
 4. Complete la **verificación posterior** con las mismas categorías de funcionamiento. Registre el **contacto** por un canal autorizado. Si elige **Sin respuesta**, la ficha permanece en ese paso. El prototipo registra el resultado del contacto realizado fuera del sitio.
 5. Registre la **prueba conjunta** y quién retira el equipo. Para probar un retiro por tercero, incluya un teléfono ficticio y autorice ese canal al inscribir el equipo. En la prueba conjunta abra **Datos para retiro por tercero** y registre la referencia de la autorización previa por teléfono o WhatsApp.
@@ -135,10 +134,16 @@ En Linux, ejecute `.venv/bin/python -m flask --app app seed-demo` para ampliar u
 | Cuenta de demostración | Qué hacer en el sitio |
 | --- | --- |
 | `supervisor.demo` | Abra **Configuración** para definir el límite de recepción o publicar una pauta. En la ficha, abra **Supervisar ficha** para reasignar el técnico o anular con motivo. |
-| `administracion.demo` | Abra **Configuración** para crear o desactivar cuentas. Use **Roles** para configurar y asignar permisos. |
-| `auditor.demo` | Abra **Historial** y busque por número de serie. En **Auditoría** puede consultar la fecha, la cuenta, el rol y la acción de los movimientos registrados. |
+| `administracion.demo` | Abra **Configuración** para crear, desactivar o reactivar cuentas. Use **Roles** para configurar y asignar permisos. |
+| `auditor.demo` | Abra **Historial** para ver todas las fichas y filtrar por serie o folio. En **Auditoría** puede consultar los movimientos registrados. |
 
 Las opciones descritas corresponden a los permisos iniciales. Si se personaliza un rol, el menú y las operaciones disponibles se ajustan a sus permisos.
+
+### Publicar y descargar pautas técnicas
+
+En **Configuración**, seleccione el servicio, indique el año y escriba un ítem por línea o adjunte un PDF con texto seleccionable, un Word `.docx` o un Excel `.xlsx` de hasta 2 MB. Para Excel, use una columna con encabezado **Ítem**. La carpeta [pautas](pautas/) contiene un archivo de prueba para cada formato. Pulse **Publicar nueva versión**. Haga clic en cualquier pauta publicada para descargar su PDF con la identidad visual de INACAP.
+
+El formulario admite hasta 24 ítems de 140 caracteres. Una versión con un año futuro queda publicada para ese año. Los checklists pendientes toman la pauta vigente al abrirlos, y los guardados conservan la versión aplicada.
 
 ## Crear, editar y asignar roles
 
@@ -170,7 +175,7 @@ python -m unittest discover -s tests -v
 python -m flask --app app backup backups/ensayo.sqlite3
 ```
 
-Al actualizar una base existente, ejecute `init-db` después del respaldo para incorporar también el estado de encendido y el motivo de visita a las preinscripciones.
+Al actualizar una base existente, ejecute `init-db` después del respaldo para incorporar las columnas de preinscripción y la versión de sesión de las cuentas. Tras esta actualización, vuelva a iniciar sesión.
 
 El respaldo usa la API de copias de SQLite y comprueba la integridad antes de publicarlo en la ruta indicada. Para un ensayo de restauración, mantenga la base original y ejecute las comprobaciones sobre una copia separada. Las rutas `instance/` y `backups/` están excluidas de Git.
 
@@ -180,8 +185,8 @@ La clave de sesión local se genera en `instance/session.key` con permisos restr
 
 | Sección del informe | Evidencia en el repositorio |
 | --- | --- |
-| E. Diseño, flujo y aceptación | [Aplicación y transiciones](app.py) · [Modelo persistente](schema.sql) · [Prueba de atención completa](tests/test_workflow.py#L67) |
-| F. Sistemas críticos y seguridad | [Matriz de controles y referencias ISO/OWASP](docs/evaluacion.md#sistemas-críticos-y-comprobaciones) · [Prueba de límites y recuperación](tests/test_workflow.py#L132) |
+| E. Diseño, flujo y aceptación | [Aplicación y transiciones](app.py) · [Modelo persistente](schema.sql) · [Prueba de atención completa](tests/test_workflow.py#L71) |
+| F. Sistemas críticos y seguridad | [Matriz de controles y referencias ISO/OWASP](docs/evaluacion.md#sistemas-críticos-y-comprobaciones) · [Prueba de límites y recuperación](tests/test_workflow.py#L162) |
 | Correspondencia con la escala de apreciación | [Trazabilidad RF–HU–CU](docs/evaluacion.md#flujo-y-casos-de-uso) · [Resultados de instalación y pruebas](docs/resultado-de-pruebas.txt) |
 
-La referencia de implementación comprobada es [`83fce37`](https://github.com/VasquezJosue06/clinica-pc/commit/83fce376f03c98d6b42bbe79dc9a0017af0d64b2). El informe conserva la comparación de despliegue como análisis de alternativas para una operación futura.
+El [Informe EV3 actualizado](docs/Informe-EV3-TI3043-Clinica-PC.docx) conserva la comparación de despliegue como análisis de alternativas para una operación futura.

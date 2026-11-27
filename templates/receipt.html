@@ -1,18 +1,10 @@
 {% extends "base.html" %}
+{% from "receipt_details.html" import receipt_details %}
 {% block title %}Comprobante {{ order.folio }}{% endblock %}
 {% block body %}
 <section class="panel narrow">
     <p class="eyebrow">Comprobante de atención</p>
     <h1>{{ order.folio }}</h1>
-    <dl class="facts">
-        <div><dt>Equipo</dt><dd>{{ order.kind }} · {{ order.brand }} {{ order.model }}</dd></div>
-        <div><dt>Serie</dt><dd>{{ order.serial or 'No disponible' }}</dd></div>
-        <div><dt>Servicio</dt><dd>{{ order.activity }}</dd></div>
-        <div><dt>Estado final</dt><dd>{{ order.final_state }}</dd></div>
-        <div><dt>Retiro</dt><dd>{{ order.pickup }}</dd></div>
-        <div><dt>Cierre</dt><dd>{{ order.closed }} UTC</dd></div>
-    </dl>
-    <p>Puede imprimir este comprobante desde el navegador.</p>
-    {% if order.survey_token %}<a class="button" href="{{ url_for('survey',token=order.survey_token) }}">Abrir encuesta opcional</a>{% endif %}
+    {{ receipt_details(order) }}
 </section>
 {% endblock %}

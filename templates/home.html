@@ -3,9 +3,8 @@
 <section class="hero">
     <div>
         <p class="eyebrow">Jornada de mantención</p>
-        <h1>Clínica del PC</h1>
+        <h1 class="accent-title">Clínica del PC</h1>
         <p>Inscriba su equipo para la jornada. La Clínica registra su recepción, las tareas de mantención y el resultado de la atención.</p>
-        <a class="button" href="{{ url_for('register') }}">Inscribir mi equipo <span aria-hidden="true">→</span></a>
     </div>
     <div class="hero-art" aria-hidden="true">
         <div class="monitor"><div class="screen"><i></i><i></i><i></i></div></div>
@@ -13,12 +12,19 @@
         <div class="base"></div>
     </div>
 </section>
-<section class="home-steps" aria-labelledby="como">
-    <h2 id="como">Cómo funciona la atención</h2>
-    <ol class="cards">
-        <li><strong>Inscriba su equipo</strong><p>Complete los datos de contacto y del dispositivo antes de llegar.</p></li>
-        <li><strong>Presente el equipo en recepción</strong><p>El equipo de la Clínica validará el RUT y registrará los accesorios.</p></li>
-        <li><strong>Revise y retire</strong><p>Recibirá un aviso para probar el equipo junto al técnico y cerrar la atención.</p></li>
-    </ol>
-</section>
+<div class="home-panels">
+    <section class="home-enroll" aria-labelledby="inscribir">
+        <h2 id="inscribir" class="accent-title">Inscripción de equipos</h2>
+        <p>Complete el formulario antes de llegar con los datos que tenga a mano sobre su equipo.</p>
+        <a class="button" href="{{ url_for('register') }}">Inscribir mi equipo <span aria-hidden="true">›</span></a>
+    </section>
+    <section class="home-steps" aria-labelledby="como">
+        <h2 id="como" class="accent-title">Cómo funciona la atención</h2>
+        <ol>
+            <li><strong>Inscriba su equipo.</strong> Complete sus datos de contacto y los del dispositivo que conozca.</li>
+            <li><strong>Presente el equipo en recepción.</strong> Allí se valida el RUT y se registran los accesorios entregados.</li>
+            <li><strong>Revise y retire.</strong> Recibirá un aviso para probar el equipo junto al técnico.</li>
+        </ol>
+    </section>
+</div>
 {% endblock %}

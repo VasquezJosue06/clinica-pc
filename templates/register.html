@@ -12,10 +12,10 @@
     <fieldset>
         <legend>Datos del propietario</legend>
         <div class="grid">
-            {{ text('name','Nombre completo',request.form.get('name',''),maximum=100,autocomplete='name') }}
-            {{ text('rut','RUT (ejemplo 12.345.678-5)',request.form.get('rut',''),maximum=16) }}
-            {{ text('phone','Teléfono',request.form.get('phone',''),type='tel',maximum=24,required=false,autocomplete='tel') }}
-            {{ text('email','Correo electrónico',request.form.get('email',''),type='email',maximum=150,required=false,autocomplete='email') }}
+            {{ text('name','Nombre completo',request.form.get('name',''),maximum=100,autocomplete='name',placeholder='Camila Pérez') }}
+            {{ text('rut','RUT',request.form.get('rut',''),maximum=16,placeholder='12.345.678-5') }}
+            {{ text('phone','Teléfono',request.form.get('phone',''),type='tel',maximum=24,required=false,autocomplete='tel',placeholder='+56 9 1234 9321') }}
+            {{ text('email','Correo electrónico',request.form.get('email',''),type='email',maximum=150,required=false,autocomplete='email',placeholder='correo01@gmail.com') }}
         </div>
     </fieldset>
     <fieldset>
@@ -23,15 +23,17 @@
         <p>Puede inscribirlo aunque no encienda. Si desconoce la marca, el modelo o la serie, deje el campo en blanco. Recepción revisará los datos que falten.</p>
         <div class="grid">
             {{ choices('kind','Tipo de equipo',types,request.form.get('kind', 'Por identificar')) }}
-            {{ text('brand','Marca',request.form.get('brand',''),maximum=80,required=false) }}
-            {{ text('model','Modelo',request.form.get('model',''),maximum=80,required=false) }}
-            {{ text('serial','Número de serie',request.form.get('serial',''),maximum=80,required=false) }}
+            {{ text('brand','Marca',request.form.get('brand',''),maximum=80,required=false,placeholder='Lenovo') }}
+            {{ text('model','Modelo',request.form.get('model',''),maximum=80,required=false,placeholder='ThinkPad T14') }}
+            {{ text('serial','Número de serie',request.form.get('serial',''),maximum=80,required=false,placeholder='AB12345678') }}
         </div>
+        {{ text('reported_accessories','Accesorios que piensa entregar (opcional)',request.form.get('reported_accessories',''),maximum=300,required=false,placeholder='Cargador y bolso') }}
+        <p>Recepción confirmará qué se entrega junto al equipo.</p>
     </fieldset>
     <fieldset>
         <legend>Motivo de la visita</legend>
         {{ choices('power','¿Enciende el equipo?',power_states,request.form.get('power', 'No se ha comprobado')) }}
-        {{ area('issue','¿Qué ocurrió o qué necesita? (opcional)',request.form.get('issue',''),maximum=500,required=false) }}
+        {{ area('issue','¿Qué ocurrió o qué necesita? (opcional)',request.form.get('issue',''),maximum=500,required=false,placeholder='No enciende al presionar el botón.') }}
     </fieldset>
     <fieldset>
         <legend>Autorización y contacto</legend>

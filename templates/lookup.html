@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "forms.html" import csrf, text with context %}
+{% from "receipt_details.html" import receipt_details %}
+{% block title %}Consultar mi equipo{% endblock %}
+{% block body %}
+<div class="page-head">
+    <h1>Consultar mi equipo</h1>
+    <p class="lede">Ingrese el RUT que usó al inscribir el equipo y el código de consulta de su comprobante.</p>
+</div>
+<div class="grid lookup-grid">
+    <form class="panel form-stack" method="post">
+        {{ csrf() }}
+        {{ text('rut', 'RUT del propietario', request.form.get('rut', ''), maximum=16) }}
+        {{ text('code', 'Código de consulta', maximum=64) }}
+        <button type="submit">Consultar equipo</button>
+    </form>
+    <section class="panel" aria-labelledby="equipo-consultado">
+        {% if equipment and equipment.stage == 9 and equipment.status == 'Cerrada' %}
+        <p class="eyebrow">Comprobante de atención</p>
+        <h2 id="equipo-consultado">{{ equipment.folio }}</h2>
+        {{ receipt_details(equipment) }}
+        {% else %}
+        <h2 id="equipo-consultado">Ficha del equipo</h2>
+        {% if equipment %}
+        <dl class="facts">
+            <div><dt>Equipo</dt><dd>{{ equipment.kind }}{% if equipment.brand %} · {{ equipment.brand }}{% endif %}{% if equipment.model %} · {{ equipment.model }}{% endif %}</dd></div>
+            <div><dt>Estado</dt><dd>{{ equipment.status|cancellation_label }}</dd></div>
+            {% if equipment.folio %}<div><dt>Folio</dt><dd>{{ equipment.folio }}</dd></div>{% endif %}
+            {% if equipment.activity %}<div><dt>Servicio</dt><dd>{{ equipment.activity }}</dd></div>{% endif %}
+            {% if equipment.serial %}<div><dt>Número de serie</dt><dd>{{ equipment.serial }}</dd></div>{% endif %}
+            {% if equipment.accessories %}<div><dt>Accesorios recibidos</dt><dd>{{ equipment.accessories }}</dd></div>{% endif %}
+            {% if equipment.final_state %}<div><dt>Resultado final</dt><dd>{{ equipment.final_state }}</dd></div>{% endif %}
+        </dl>
+        {% else %}
+        <p class="lede">La ficha aparecerá aquí después de consultar su equipo.</p>
+        {% endif %}
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

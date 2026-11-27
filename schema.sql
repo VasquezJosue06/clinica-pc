@@ -10,7 +10,8 @@ CREATE INDEX IF NOT EXISTS role_permissions_by_permission ON role_permissions(pe
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, password TEXT NOT NULL,
     role TEXT NOT NULL REFERENCES roles(code),
-    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1))
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+    session_version INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS owners (
     id INTEGER PRIMARY KEY, rut TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
@@ -27,7 +28,8 @@ CREATE TABLE IF NOT EXISTS registrations (
     phone TEXT NOT NULL, email TEXT NOT NULL, notice TEXT NOT NULL, notice_version TEXT NOT NULL,
     phone_ok INTEGER NOT NULL, email_ok INTEGER NOT NULL, stats_ok INTEGER NOT NULL,
     created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, consumed INTEGER NOT NULL DEFAULT 0,
-    power TEXT NOT NULL DEFAULT 'No se ha comprobado', issue TEXT NOT NULL DEFAULT ''
+    power TEXT NOT NULL DEFAULT 'No se ha comprobado', issue TEXT NOT NULL DEFAULT '',
+    reported_accessories TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS registrations_device ON registrations(device_id,consumed,id);
 CREATE TABLE IF NOT EXISTS checklists (

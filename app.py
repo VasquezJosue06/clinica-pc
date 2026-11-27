@@ -17,9 +17,10 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import click
-from flask import Flask, abort, flash, g, redirect, render_template, request, session, url_for
+from flask import Flask, abort, flash, g, redirect, render_template, request, send_file, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from checklist_files import MAX_CHECKLIST_FILE, checklist_pdf, import_items
 from rbac import PERMISSIONS, USER_PERMISSIONS, initialize_roles, migrate_users, permissions, roles
 
 ACTIVITIES = ("Mantención física", "Mantención lógica", "Formateo")
@@ -47,7 +48,7 @@ class InputError(ValueError):
 def normal_rut(value):
     match = RUT.fullmatch(value.strip())
     if not match:
-        raise InputError("Ingrese un RUT con dígito verificador.")
+        raise InputError("Ingrese el RUT en un formato válido, por ejemplo 12.345.678-5 o 12345678-5.")
     body, digit = match.groups()
     body = str(int(body.replace(".", "")))
     checksum = 11 - sum(int(n) * (2 + i % 6) for i, n in enumerate(reversed(body))) % 11
@@ -139,6 +140,8 @@ def create_app(config=None):
         if request.endpoint == "static":
             return
         if request.method == "POST":
+            if request.endpoint == "settings" and request.mimetype == "multipart/form-data":
+                request.max_content_length = MAX_CHECKLIST_FILE + 64 * 1024
             stored = session.get("csrf", "")
             received = request.form.get("csrf", "")
             if not stored or not hmac.compare_digest(stored.encode(), received.encode()):
@@ -150,7 +153,7 @@ def create_app(config=None):
         if session.get("user"):
             g.user = db().execute("SELECT * FROM users WHERE id=? AND active=1",
                                   (session["user"],)).fetchone()
-            if g.user is None or session.get("credential") != credential_tag(g.user["password"]):
+            if g.user is None or session.get("credential") != credential_tag(g.user):
                 session.pop("user", None)
                 session.pop("credential", None)
                 g.user = None
@@ -176,6 +179,10 @@ def create_app(config=None):
         return dict(roles=roles(db()) if g.get("user") else {}, can=can, activities=ACTIVITIES,
                     types=DEVICE_TYPES, power_states=POWER_STATES, conditions=CONDITIONS,
                     final_states=FINAL_STATES, notice=NOTICE)
+
+    @app.template_filter("cancellation_label")
+    def cancellation_label(value):
+        return "Anulado" if value in ("cancel", "Anulada") else value
 
     @app.errorhandler(400)
     @app.errorhandler(403)
@@ -244,9 +251,10 @@ def audit(conn, action, entity, item):
                   action, entity, item))
 
 
-def credential_tag(password_hash):
+def credential_tag(user):
     from flask import current_app
-    return hmac.digest(current_app.secret_key.encode(), password_hash.encode(), "sha256").hex()
+    credential = f"{user['session_version']}:{user['password']}"
+    return hmac.digest(current_app.secret_key.encode(), credential.encode(), "sha256").hex()
 
 
 def throttle(namespace, limit, seconds=600):
@@ -269,12 +277,19 @@ def get_order(order_id, conn=None):
     conn = db() if conn is None else conn
     row = conn.execute("""
         SELECT o.*, w.name AS owner, w.rut, r.phone_ok, r.email_ok, r.phone, r.email,
-               r.stats_ok, r.power, r.issue, r.notice_version, r.created AS registered_at,
-               c.items, c.year, c.version, u.username AS technician_name
+               r.stats_ok, r.power, r.issue, r.reported_accessories, r.notice_version, r.created AS registered_at,
+               c.id AS effective_checklist_id, c.items, c.year, c.version, u.username AS technician_name
         FROM orders o JOIN devices d ON d.id=o.device_id JOIN owners w ON w.id=d.owner_id
-        JOIN registrations r ON r.id=o.registration_id JOIN checklists c ON c.id=o.checklist_id
+        JOIN registrations r ON r.id=o.registration_id
+        JOIN checklists c ON c.id=COALESCE(
+            CASE WHEN o.stage=3 AND o.closed IS NULL AND o.checklist_result IS NULL THEN (
+                SELECT id FROM checklists WHERE activity=o.activity AND year<=?
+                ORDER BY year DESC,version DESC LIMIT 1
+            ) END,
+            o.checklist_id
+        )
         JOIN users u ON u.id=o.technician WHERE o.id=?
-    """, (order_id,)).fetchone()
+    """, (datetime.now(ZONE).year, order_id)).fetchone()
     if row is None:
         abort(404)
     if not (can("view_all") or (can("view_assigned") and row["technician"] == g.user["id"])):
@@ -319,6 +334,7 @@ def register_routes(app):
             power = (choice("power", "¿Enciende el equipo?", POWER_STATES)
                      if request.form.get("power") else POWER_STATES[-1])
             issue = field("issue", "Motivo de la visita", 500, optional=True)
+            reported_accessories = field("reported_accessories", "Accesorios declarados", 300, optional=True)
             device_serial = serial or INTERNAL_SERIAL_PREFIX + secrets.token_hex(16)
             token = secrets.token_urlsafe(24)
             with transaction() as conn:
@@ -331,10 +347,10 @@ def register_routes(app):
                                       (owner, device_serial)).fetchone()["id"]
                 item = conn.execute("""
                     INSERT INTO registrations(token,device_id,phone,email,notice,notice_version,
-                                              phone_ok,email_ok,stats_ok,power,issue)
-                    VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                                              phone_ok,email_ok,stats_ok,power,issue,reported_accessories)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
                 """, (token, device, phone, email, NOTICE, NOTICE_VERSION,
-                      phone_ok, email_ok, stats_ok, power, issue)).lastrowid
+                      phone_ok, email_ok, stats_ok, power, issue, reported_accessories)).lastrowid
                 audit(conn, "preinscripcion", "inscripcion", item)
         except InputError as exc:
             flash(str(exc), "error")
@@ -348,6 +364,34 @@ def register_routes(app):
             abort(404)
         return render_template("registered.html", reference=f"PRE-{row['id']:05d}",
                                token=token)
+
+    @app.route("/consulta", methods=["GET", "POST"])
+    def lookup_equipment():
+        if request.method == "GET":
+            return render_template("lookup.html")
+        throttle("equipment_lookup", 30)
+        try:
+            rut = normal_rut(field("rut", "RUT", 16))
+            code = field("code", "Código de consulta", 64)
+        except InputError as exc:
+            flash(str(exc), "error")
+            return render_template("lookup.html"), 400
+        equipment = db().execute("""
+            SELECT COALESCE(o.kind, d.kind) AS kind, COALESCE(o.brand, d.brand) AS brand,
+                   COALESCE(o.model, d.model) AS model, o.folio, o.serial,
+                   o.activity, o.accessories, o.final_state, o.stage, o.pickup, o.closed, o.survey_token,
+                   COALESCE(o.status, CASE WHEN r.consumed=1 THEN 'Inscripción procesada'
+                                           ELSE 'Pendiente de recepción' END) AS status
+            FROM registrations r
+            JOIN devices d ON d.id=r.device_id
+            JOIN owners w ON w.id=d.owner_id
+            LEFT JOIN orders o ON o.registration_id=r.id
+            WHERE r.token=? AND w.rut=?
+        """, (code, rut)).fetchone()
+        if equipment is None:
+            flash("Revise el RUT y el código de consulta del comprobante.", "error")
+            return render_template("lookup.html"), 404
+        return render_template("lookup.html", equipment=equipment)
 
     @app.route("/acceso", methods=["GET", "POST"])
     def login():
@@ -370,7 +414,7 @@ def register_routes(app):
             return render_template("login.html"), 400
         session.clear()
         session["user"] = user["id"]
-        session["credential"] = credential_tag(user["password"])
+        session["credential"] = credential_tag(user)
         session["csrf"] = secrets.token_urlsafe(32)
         session.permanent = True
         g.user = user
@@ -433,7 +477,7 @@ def register_routes(app):
             try:
                 rut = normal_rut(field("rut", "RUT", 16))
                 candidates = db().execute("""
-                    SELECT d.id,d.kind,d.brand,d.model,w.name,r.id AS registration_id,r.created,r.power,r.issue,
+                    SELECT d.id,d.kind,d.brand,d.model,w.name,r.id AS registration_id,r.created,r.power,r.issue,r.reported_accessories,
                            CASE WHEN d.serial LIKE 'provisional:%' THEN '' ELSE d.serial END AS serial,
                            EXISTS(SELECT 1 FROM orders o WHERE o.device_id=d.id AND o.closed IS NULL) AS open
                     FROM devices d JOIN owners w ON w.id=d.owner_id JOIN registrations r ON r.device_id=d.id
@@ -536,20 +580,23 @@ def register_routes(app):
     @app.route("/historial", methods=["GET", "POST"])
     @access("history")
     def history():
-        rows = []
-        if request.method == "POST":
-            try:
-                serial = field("serial", "Serie o folio", 80)
-                rows = db().execute("""SELECT id,folio,kind,brand,model,status,created FROM orders
-                                       WHERE serial=? COLLATE NOCASE OR folio=? COLLATE NOCASE
-                                       ORDER BY id DESC LIMIT 100""", (serial, serial)).fetchall()
-                if not rows:
-                    flash("No hay fichas con esa serie o folio.", "error")
-                with transaction() as conn:
-                    audit(conn, "consulta_historial", "historial", 0)
-            except InputError as exc:
-                flash(str(exc), "error")
-        return render_template("history.html", orders=rows)
+        filtered = request.method == "POST"
+        try:
+            serial = field("serial", "Serie o folio", 80) if filtered else None
+        except InputError as exc:
+            flash(str(exc), "error")
+            return render_template("history.html", orders=[], filtered=True)
+        query = "SELECT id,folio,kind,brand,model,status,created FROM orders"
+        params = ()
+        if filtered:
+            query += " WHERE serial=? COLLATE NOCASE OR folio=? COLLATE NOCASE"
+            params = (serial, serial)
+        rows = db().execute(query + " ORDER BY id DESC", params).fetchall()
+        if filtered and not rows:
+            flash("No hay fichas con esa serie o folio.", "error")
+        with transaction() as conn:
+            audit(conn, "consulta_historial", "historial", 0)
+        return render_template("history.html", orders=rows, filtered=filtered)
 
     @app.get("/auditoria")
     @access("audit")
@@ -562,11 +609,24 @@ def register_routes(app):
     @access("configure", "manage_access")
     def settings():
         if request.method == "POST":
+            creating_account = request.form.get("action") == "account"
             try:
-                update_settings()
-                flash("Configuración guardada.", "success")
-            except (InputError, sqlite3.IntegrityError) as exc:
-                flash(str(exc) if isinstance(exc, InputError) else "Existe un registro con ese identificador.", "error")
+                username = update_settings()
+                if creating_account:
+                    flash(f"Cuenta {username} creada. Ya puede iniciar sesión.", "account-success")
+                elif request.form.get("action") == "reactivate":
+                    flash("Cuenta reactivada. Ya puede iniciar sesión.", "success")
+                else:
+                    flash("Configuración guardada.", "success")
+            except InputError as exc:
+                flash(str(exc), "account-error" if creating_account else "error")
+            except sqlite3.IntegrityError:
+                if creating_account:
+                    flash("Ese nombre de usuario ya está en uso.", "account-error")
+                else:
+                    flash("Existe un registro con ese identificador.", "error")
+            if creating_account:
+                return redirect(url_for("settings", _anchor="crear-cuenta"), 303)
             return redirect(url_for("settings"), 303)
         return render_template("settings.html",
                                limits=dict(db().execute("SELECT key,value FROM settings")),
@@ -574,6 +634,17 @@ def register_routes(app):
                                users=db().execute("SELECT id,username,role,active FROM users ORDER BY username").fetchall()
                                if can("manage_access") else [],
                                surveys=db().execute("SELECT score,votes FROM surveys ORDER BY score").fetchall())
+
+    @app.get("/configuracion/pautas/<int:checklist_id>/pdf")
+    @access("configure")
+    def download_checklist(checklist_id):
+        checklist = db().execute("SELECT * FROM checklists WHERE id=?", (checklist_id,)).fetchone()
+        if checklist is None:
+            abort(404)
+        logo_path = Path(app.static_folder) / "inacap-60-blanco.png"
+        pdf = checklist_pdf(checklist, json.loads(checklist["items"]), logo_path)
+        filename = f"pauta-{checklist['activity'].lower().replace(' ', '-')}-{checklist['year']}-v{checklist['version']}.pdf"
+        return send_file(pdf, mimetype="application/pdf", as_attachment=True, download_name=filename)
 
 
     @app.route("/roles", methods=["GET", "POST"])
@@ -779,19 +850,23 @@ def advance(conn, order, action):
         condition = choice("condition", "Funcionamiento", CONDITIONS)
         detail = field("details", "Detalle", 700)
         if action == "initial":
-            if request.form.get("together") != "1":
-                raise InputError("Confirme que se verificó el equipo con el propietario.")
             conn.execute("UPDATE orders SET initial_condition=?,initial_details=? WHERE id=?",
                          (condition, detail, order_id))
+            if request.form.get("together") == "1":
+                audit(conn, "verificacion_con_propietario", "ficha", order_id)
         else:
             conn.execute("UPDATE orders SET final_condition=?,final_details=? WHERE id=?",
                          (condition, detail, order_id))
     elif action == "checklist":
+        checklist_id = order["effective_checklist_id"]
+        if request.form.get("checklist_id") != str(checklist_id):
+            raise InputError("La pauta cambió o el formulario venció. Revise el checklist actual y vuelva a guardarlo.")
         results = [choice(f"item{i}", "Resultado de pauta", ("Realizado", "No aplica", "Pendiente"))
                    for i, _ in enumerate(json.loads(order["items"]))]
         if "Pendiente" in results:
             raise InputError("Resuelva los ítems pendientes antes de completar la pauta.")
-        conn.execute("UPDATE orders SET checklist_result=? WHERE id=?", (json.dumps(results), order_id))
+        conn.execute("UPDATE orders SET checklist_id=?,checklist_result=? WHERE id=?",
+                     (checklist_id, json.dumps(results), order_id))
     elif action == "contact":
         channel = choice("channel", "Canal", ("Teléfono", "Correo"))
         if (channel == "Teléfono" and not order["phone_ok"]) or (channel == "Correo" and not order["email_ok"]):
@@ -845,7 +920,7 @@ def update_settings():
             item = conn.execute("INSERT INTO users(username,password,role) VALUES(?,?,?)",
                                 (username, password_hash, role)).lastrowid
             audit(conn, "crear_cuenta", "cuenta", item)
-        return
+        return username
     if action == "checklist":
         if not can("configure"):
             abort(403)
@@ -853,7 +928,14 @@ def update_settings():
         year = identifier("year")
         if not 2020 <= year <= 2100:
             raise InputError("Ingrese un año entre 2020 y 2100.")
-        lines = [line.strip() for line in field("items", "Ítems", 1800).splitlines() if line.strip()]
+        upload = request.files.get("checklist_file")
+        if upload:
+            try:
+                lines = import_items(upload)
+            except ValueError as exc:
+                raise InputError(str(exc)) from exc
+        else:
+            lines = [line.strip() for line in field("items", "Ítems", 1800, optional=True).splitlines() if line.strip()]
         if not 1 <= len(lines) <= 24 or any(len(line) > 140 for line in lines):
             raise InputError("Ingrese entre 1 y 24 ítems de hasta 140 caracteres, uno por línea.")
         with transaction() as conn:
@@ -881,6 +963,16 @@ def update_settings():
             conn.executemany("UPDATE settings SET value=? WHERE key=?", ((cutoff, "cutoff"), (capacity, "capacity")))
             audit(conn, "limite_recepcion", "configuracion", 0)
         return
+    if action == "reactivate":
+        if not can("manage_access"):
+            abort(403)
+        user_id = identifier("user")
+        with transaction() as conn:
+            refresh_permissions(conn, "manage_access")
+            if not conn.execute("UPDATE users SET active=1 WHERE id=? AND active=0", (user_id,)).rowcount:
+                raise InputError("La cuenta no está inactiva o no existe.")
+            audit(conn, "reactivar_cuenta", "cuenta", user_id)
+        return
     if action == "deactivate":
         if not can("manage_access"):
             abort(403)
@@ -892,7 +984,8 @@ def update_settings():
             if conn.execute("""SELECT 1 FROM orders WHERE technician=? AND closed IS NULL""",
                             (user_id,)).fetchone():
                 raise InputError("Reasigne las fichas abiertas antes de desactivar la cuenta.")
-            if not conn.execute("UPDATE users SET active=0 WHERE id=? AND active=1", (user_id,)).rowcount:
+            if not conn.execute("""UPDATE users SET active=0, session_version=session_version+1
+                                   WHERE id=? AND active=1""", (user_id,)).rowcount:
                 raise InputError("La cuenta ya está inactiva.")
             ensure_access_manager(conn)
             audit(conn, "desactivar_cuenta", "cuenta", user_id)
@@ -994,6 +1087,8 @@ def register_commands(app):
                 conn.execute("ALTER TABLE registrations ADD COLUMN power TEXT NOT NULL DEFAULT 'No se ha comprobado'")
             if "issue" not in columns:
                 conn.execute("ALTER TABLE registrations ADD COLUMN issue TEXT NOT NULL DEFAULT ''")
+            if "reported_accessories" not in columns:
+                conn.execute("ALTER TABLE registrations ADD COLUMN reported_accessories TEXT NOT NULL DEFAULT ''")
         migrate_users(conn)
         defaults = [
             ("Inspeccionar carcasa y puertos", "Limpiar superficies", "Verificar ventilación"),
@@ -1001,6 +1096,9 @@ def register_commands(app):
             ("Confirmar autorización", "Verificar que existe respaldo acordado", "Comprobar arranque"),
         ]
         with transaction() as conn:
+            user_columns = {column["name"] for column in conn.execute("PRAGMA table_info(users)")}
+            if "session_version" not in user_columns:
+                conn.execute("ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0")
             for activity, items in zip(ACTIVITIES, defaults):
                 conn.execute("INSERT OR IGNORE INTO checklists(activity,year,version,items) VALUES(?,?,1,?)",
                              (activity, datetime.now(ZONE).year, json.dumps(items, ensure_ascii=False)))

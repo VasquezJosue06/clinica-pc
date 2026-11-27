@@ -2,9 +2,10 @@
 {% from "forms.html" import csrf, text, order_list with context %}
 {% block title %}Historial de equipos{% endblock %}
 {% block body %}
-<div class="page-head"><h1>Historial de equipos</h1><p class="lede">Busque por serie del fabricante o por folio de atención. Use el folio si no hay serie.</p></div>
+<div class="page-head"><h1>Historial de equipos</h1><p class="lede">Puede filtrar el historial por serie del fabricante o por folio de atención.</p></div>
 <form method="post" class="panel row-form">
     {{ csrf() }}{{ text('serial','Número de serie o folio',request.form.get('serial',''),maximum=80) }}<button type="submit">Buscar</button>
+    {% if filtered %}<a class="button secondary" href="{{ url_for('history') }}">Ver historial completo</a>{% endif %}
 </form>
-{% if request.method == 'POST' %}<section class="panel"><h2>Resultados</h2>{{ order_list(orders) }}</section>{% endif %}
+<section class="panel"><h2>{{ 'Resultados' if filtered else 'Todas las fichas' }}</h2>{{ order_list(orders) }}</section>
 {% endblock %}

@@ -5,6 +5,8 @@
     <p class="eyebrow">Comprobante de inscripción</p>
     <h1 id="resultado">Inscripción confirmada</h1>
     <p>Su referencia es <strong>{{ reference }}</strong>. Presente el equipo y su RUT en recepción.</p>
+    <p>Guarde este código para <a href="{{ url_for('lookup_equipment') }}">consultar su equipo</a> con su RUT.</p>
+    <p><strong>Código de consulta</strong> <code>{{ token }}</code></p>
     <a class="button" href="{{ url_for('register') }}">Inscribir otro equipo</a>
 </section>
 {% endblock %}

@@ -41,6 +41,12 @@ La inscripción acepta equipos que no encienden y permite dejar en blanco marca,
 
 `rbac.py` define el catálogo de operaciones y los perfiles iniciales. `schema.sql` relaciona cada cuenta con su rol y cada rol con sus permisos. La interfaz permite crear y editar roles y asignarlos a cuentas. Los controles en servidor vuelven a comprobar los permisos al modificar fichas o accesos, y mantienen la restricción por ficha asignada. [NIST RBAC](https://csrc.nist.gov/glossary/term/role_based_access_control) · [Guía de autorización OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)
 
+## Verificación de la entrega actual
+
+La consulta pública valida el RUT y el código de una inscripción. Muestra el estado y habilita el comprobante cuando la ficha se cierra. El historial del personal lista las fichas y filtra por serie o folio. Desactivar una cuenta invalida sus sesiones anteriores, incluso si luego se reactiva.
+
+Las pautas se publican manualmente o a partir de los ejemplos PDF, Word y Excel de la carpeta `pautas/`. La exportación genera un PDF de la versión seleccionada. Al abrir el checklist pendiente, el sistema presenta la pauta vigente y rechaza un formulario que haya quedado abierto con otra versión. La versión guardada queda asociada a la ficha.
+
 ## Referencias aplicadas
 
 - [ISO/IEC/IEEE 12207:2026](https://www.iso.org/standard/90219.html). Se aplica como marco de ciclo de vida con requisitos trazados, incrementos XP, verificación reproducible y control de configuración.
