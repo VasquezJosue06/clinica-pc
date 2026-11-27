@@ -71,7 +71,7 @@ Los comandos de creación e importación se ejecutan **una vez para cada base nu
 | No puede entrar al panel o el menú está incompleto | Use **Acceso del equipo** con una cuenta creada o importada, y revise el rol mostrado en el panel. Cada cuenta ve las opciones que permiten sus permisos. Si aún no creó las cuentas de demostración, use los comandos de la primera instalación. |
 | El puerto 8000 está ocupado | Use `--port 8001` en el comando de inicio y abra [http://127.0.0.1:8001/](http://127.0.0.1:8001/). |
 
-La instalación se comprobó desde una copia limpia en Linux con Python 3.12. El flujo [Compatibilidad](.github/workflows/compatibilidad.yml) ejecuta las pruebas en Linux, Windows y macOS. Consulte el [resultado de cada sistema](https://github.com/VasquezJosue06/clinica-pc/actions/workflows/compatibilidad.yml). Para reproducir la demo, use una carpeta local escribible en un volumen que admita enlaces duros, como NTFS, APFS o ext4. [Entornos virtuales de Python](https://docs.python.org/3.12/library/venv.html)
+La instalación se comprobó desde una copia limpia en Linux con Python 3.12. Las 11 pruebas también aprobaron en los tres entornos de [GitHub Actions](https://github.com/VasquezJosue06/clinica-pc/actions/runs/46042535781): Linux, Windows y macOS. Para reproducir la demo, use una carpeta local escribible en un volumen que admita enlaces duros, como NTFS, APFS o ext4. [Entornos virtuales de Python](https://docs.python.org/3.12/library/venv.html)
 
 ## Guía de uso del sitio
 
@@ -188,8 +188,8 @@ La clave de sesión local se genera en `instance/session.key` con permisos restr
 
 | Sección del informe | Evidencia en el repositorio |
 | --- | --- |
-| E. Diseño, flujo y aceptación | [Aplicación y transiciones](app.py) · [Modelo persistente](schema.sql) · [Prueba de atención completa](tests/test_workflow.py#L71) |
-| F. Sistemas críticos y seguridad | [Matriz de controles y referencias ISO/OWASP](docs/evaluacion.md#sistemas-críticos-y-comprobaciones) · [Prueba de límites y recuperación](tests/test_workflow.py#L162) |
+| E. Diseño, flujo y aceptación | [Aplicación y transiciones](app.py) · [Modelo persistente](schema.sql) · [Prueba de atención completa](tests/test_workflow.py#L75) |
+| F. Sistemas críticos y seguridad | [Matriz de controles y referencias ISO/OWASP](docs/evaluacion.md#sistemas-críticos-y-comprobaciones) · [Prueba de límites y recuperación](tests/test_workflow.py#L166) |
 | Correspondencia con la escala de apreciación | [Trazabilidad RF–HU–CU](docs/evaluacion.md#flujo-y-casos-de-uso) · [Resultados de instalación y pruebas](docs/resultado-de-pruebas.txt) |
 
 El [Informe EV3 actualizado](docs/Informe-EV3-TI3043-Clinica-PC.docx) conserva la comparación de despliegue como análisis de alternativas para una operación futura.

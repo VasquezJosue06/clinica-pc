@@ -23,6 +23,7 @@ Comando: python -m tools.verify_pilot
 Resultado: 45 sesiones, 405 solicitudes correctas, respaldo y restauración.
 El detalle se conserva en docs/resultado-piloto.json.
 
-GitHub Actions ejecuta la verificación de compatibilidad en Linux,
-Windows y macOS. Los resultados por sistema se consultan en:
-https://github.com/VasquezJosue06/clinica-pc/actions/workflows/compatibilidad.yml
+GitHub Actions: 11 pruebas aprobadas en cada entorno, con Python 3.12.
+Linux, Windows y macOS instalaron las dependencias y prepararon la demo.
+Ejecución verificable:
+https://github.com/VasquezJosue06/clinica-pc/actions/runs/46042535781
