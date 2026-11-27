@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% from "forms.html" import csrf, text, order_list with context %}
-{% block title %}Historial por serie{% endblock %}
+{% block title %}Historial de equipos{% endblock %}
 {% block body %}
-<div class="page-head"><h1>Historial por serie</h1><p class="lede">Consulte las fichas registradas para el número de serie del equipo.</p></div>
+<div class="page-head"><h1>Historial de equipos</h1><p class="lede">Busque por serie del fabricante o por folio de atención. Use el folio si no hay serie.</p></div>
 <form method="post" class="panel row-form">
-    {{ csrf() }}{{ text('serial','Número de serie',request.form.get('serial',''),maximum=80) }}<button type="submit">Buscar</button>
+    {{ csrf() }}{{ text('serial','Número de serie o folio',request.form.get('serial',''),maximum=80) }}<button type="submit">Buscar</button>
 </form>
 {% if request.method == 'POST' %}<section class="panel"><h2>Resultados</h2>{{ order_list(orders) }}</section>{% endif %}
 {% endblock %}

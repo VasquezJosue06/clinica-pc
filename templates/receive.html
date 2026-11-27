@@ -11,8 +11,10 @@
 {% if candidates %}
 <h2>Equipos del propietario</h2>
 {% for item in candidates %}
-<details class="panel">
-    <summary>{{ item.kind }} · {{ item.brand }} {{ item.model }} <small>Serie {{ item.serial }} · PRE-{{ '%05d'|format(item.registration_id) }}</small></summary>
+{% set editing = request.form.get('registration') == item.registration_id|string %}
+{% set values = request.form if editing else item %}
+<details class="panel"{% if editing %} open{% endif %}>
+    <summary>{{ item.kind }}{% if item.brand or item.model %} · {{ item.brand }} {{ item.model }}{% endif %} <small>{{ 'Serie ' ~ item.serial if item.serial else 'Serie por identificar' }} · PRE-{{ '%05d'|format(item.registration_id) }}</small></summary>
     {% if item.open %}
     <p>El equipo ya tiene una ficha abierta.</p>
     {% else %}
@@ -21,22 +23,24 @@
         <input type="hidden" name="action" value="admit">
         <input type="hidden" name="registration" value="{{ item.registration_id }}">
         <input type="hidden" name="rut" value="{{ rut }}">
+        <p><strong>Encendido informado:</strong> {{ item.power }}{% if item.issue %}<br><strong>Motivo:</strong> {{ item.issue }}{% endif %}</p>
+        <p>Verifique la serie en la etiqueta u otra fuente disponible. Si sigue sin identificarla, deje el campo en blanco y use el folio de la ficha.</p>
         <div class="grid">
-            {{ choices('kind','Tipo de equipo',types,item.kind) }}
-            {{ text('brand','Marca',item.brand,maximum=80) }}
-            {{ text('model','Modelo',item.model,maximum=80) }}
-            {{ text('serial','Serie',item.serial,maximum=80) }}
-            {{ choices('activity','Tipo de servicio',activities) }}
+            {{ choices('kind','Tipo de equipo',types,values.kind) }}
+            {{ text('brand','Marca',values.brand,maximum=80,required=false) }}
+            {{ text('model','Modelo',values.model,maximum=80,required=false) }}
+            {{ text('serial','Serie verificada',values.serial,maximum=80,required=false) }}
+            {{ choices('activity','Tipo de servicio',activities,request.form.get('activity','') if editing else '') }}
             <label class="field">Asignar técnico
                 <select name="technician" required>
                     <option value="">Seleccione un técnico</option>
-                    {% for technician in technicians %}<option value="{{ technician.id }}">{{ technician.username }}</option>{% endfor %}
+                    {% for technician in technicians %}<option value="{{ technician.id }}"{% if editing and request.form.get('technician') == technician.id|string %} selected{% endif %}>{{ technician.username }}</option>{% endfor %}
                 </select>
             </label>
         </div>
-        {{ text('accessories','Accesorios (escriba «Ninguno» si no aplica)',maximum=300) }}
-        {{ area('diagnosis','Diagnóstico inicial') }}
-        {{ area('work','Trabajo a realizar') }}
+        {{ text('accessories','Accesorios (escriba «Ninguno» si no aplica)',request.form.get('accessories','') if editing else '',maximum=300) }}
+        {{ area('diagnosis','Diagnóstico inicial (opcional)',request.form.get('diagnosis','') if editing else '',required=false) }}
+        {{ area('work','Trabajo a realizar (opcional)',request.form.get('work','') if editing else '',required=false) }}
         <button type="submit">Admitir equipo y emitir ficha</button>
     </form>
     {% endif %}

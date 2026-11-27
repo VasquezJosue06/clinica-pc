@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "forms.html" import csrf, text, choices, check with context %}
+{% from "forms.html" import csrf, text, area, choices, check with context %}
 {% block title %}Inscripción{% endblock %}
 {% block body %}
 <div class="page-head">
@@ -20,12 +20,18 @@
     </fieldset>
     <fieldset>
         <legend>Datos del equipo</legend>
+        <p>Puede inscribirlo aunque no encienda. Si desconoce la marca, el modelo o la serie, deje el campo en blanco. Recepción revisará los datos que falten.</p>
         <div class="grid">
-            {{ choices('kind','Tipo de equipo',types,request.form.get('kind','')) }}
-            {{ text('brand','Marca',request.form.get('brand',''),maximum=80) }}
-            {{ text('model','Modelo',request.form.get('model',''),maximum=80) }}
-            {{ text('serial','Número de serie',request.form.get('serial',''),maximum=80) }}
+            {{ choices('kind','Tipo de equipo',types,request.form.get('kind', 'Por identificar')) }}
+            {{ text('brand','Marca',request.form.get('brand',''),maximum=80,required=false) }}
+            {{ text('model','Modelo',request.form.get('model',''),maximum=80,required=false) }}
+            {{ text('serial','Número de serie',request.form.get('serial',''),maximum=80,required=false) }}
         </div>
+    </fieldset>
+    <fieldset>
+        <legend>Motivo de la visita</legend>
+        {{ choices('power','¿Enciende el equipo?',power_states,request.form.get('power', 'No se ha comprobado')) }}
+        {{ area('issue','¿Qué ocurrió o qué necesita? (opcional)',request.form.get('issue',''),maximum=500,required=false) }}
     </fieldset>
     <fieldset>
         <legend>Autorización y contacto</legend>

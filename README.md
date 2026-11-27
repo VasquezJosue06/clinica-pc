@@ -86,15 +86,18 @@ Con Flask iniciado, abra [Clínica del PC](http://127.0.0.1:8000/). La inscripci
 3. Acepte el aviso de tratamiento y marque el canal elegido. Si desea probar la encuesta al final, habilítela antes de confirmar.
 4. Presione **Confirmar inscripción** y conserve la referencia de preinscripción. Para demostrar la selección entre equipos, repita con el mismo RUT y una serie distinta, como `SIM-02`.
 
+**Si el equipo no enciende o faltan datos**, elija el estado de encendido y describa el problema si puede. Deje en blanco marca, modelo o serie si los desconoce. Para el tipo de equipo puede seleccionar **Por identificar**. Aunque dos equipos del mismo propietario carezcan de serie, cada inscripción recibe una referencia `PRE-…` distinta. Presente la referencia junto con el equipo.
+
 ### Recepción y asignación
 
 1. Ingrese como `recepcion.demo`. En **Recepción**, escriba el RUT y presione **Buscar inscripciones**.
 2. Busque el equipo por su serie y abra su preinscripción. Confirme tipo, marca, modelo y serie. Seleccione la actividad y asigne a `tecnico.demo`.
-3. Registre accesorios, diagnóstico inicial y trabajo a realizar. Presione **Admitir equipo y emitir ficha**. Guarde el folio `PC-…` que aparece en pantalla.
+3. Registre los accesorios. Si todavía no puede determinar el diagnóstico o el trabajo, deje esos campos en blanco y el sistema los marcará como pendientes. Presione **Admitir equipo y emitir ficha**.
+4. Si falta la serie, verifíquela en una etiqueta u otra fuente disponible. Si sigue sin identificarse, deje la serie en blanco y use el folio `PC-…` para asociar el equipo con su ficha. **Historial** admite búsquedas por ese folio.
 
 ### Atención técnica y cierre
 
-1. Ingrese como `tecnico.demo`, abra **Fichas** y seleccione el folio asignado. **Flujo de atención** indica el paso activo.
+1. Ingrese como `tecnico.demo`, abra **Fichas** y seleccione el folio asignado. **Flujo de atención** indica el paso activo. Si más tarde encuentra una serie faltante y la ficha sigue abierta, use **Registrar serie**.
 2. Registre la **verificación inicial** junto al propietario. Complete el **checklist** y guarde la pauta aplicada.
 3. Agregue las **observaciones** necesarias y continúe. Si una observación se marcó como bloqueante, documente su solución con **Registrar resolución** antes de cerrar.
 4. Complete la **verificación posterior** con las mismas categorías de funcionamiento. Registre el **contacto** por un canal autorizado. Si elige **Sin respuesta**, la ficha permanece en ese paso. El prototipo registra el resultado del contacto realizado fuera del sitio.
@@ -140,6 +143,8 @@ Si el nombre de respaldo ya existe, elija uno nuevo. La migración conserva las 
 python -m unittest discover -s tests -v
 python -m flask --app app backup backups/ensayo.sqlite3
 ```
+
+Al actualizar una base existente, ejecute `init-db` después del respaldo para incorporar también el estado de encendido y el motivo de visita a las preinscripciones.
 
 El respaldo usa la API de copias de SQLite y comprueba la integridad antes de publicarlo en la ruta indicada. Para un ensayo de restauración, mantenga la base original y ejecute las comprobaciones sobre una copia separada. Las rutas `instance/` y `backups/` están excluidas de Git.
 

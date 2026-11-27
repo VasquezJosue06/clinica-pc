@@ -6,7 +6,7 @@
     <h1>{{ order.folio }}</h1>
     <dl class="facts">
         <div><dt>Equipo</dt><dd>{{ order.kind }} · {{ order.brand }} {{ order.model }}</dd></div>
-        <div><dt>Serie</dt><dd>{{ order.serial }}</dd></div>
+        <div><dt>Serie</dt><dd>{{ order.serial or 'No disponible' }}</dd></div>
         <div><dt>Servicio</dt><dd>{{ order.activity }}</dd></div>
         <div><dt>Estado final</dt><dd>{{ order.final_state }}</dd></div>
         <div><dt>Retiro</dt><dd>{{ order.pickup }}</dd></div>

@@ -24,7 +24,9 @@
         <section class="panel">
             <h2>Ficha de atención</h2>
             <dl class="facts">
-                <div><dt>Serie</dt><dd>{{ order.serial }}</dd></div>
+                <div><dt>Serie</dt><dd>{{ order.serial or 'No disponible' }}</dd></div>
+                <div><dt>Encendido informado</dt><dd>{{ order.power }}</dd></div>
+                {% if order.issue %}<div><dt>Motivo informado</dt><dd>{{ order.issue }}</dd></div>{% endif %}
                 <div><dt>Actividad</dt><dd>{{ order.activity }}</dd></div>
                 <div><dt>Accesorios</dt><dd>{{ order.accessories }}</dd></div>
                 <div><dt>Técnico</dt><dd>{{ order.technician_name }}</dd></div>
@@ -38,6 +40,13 @@
                 {% if order.final_state %}<div><dt>Estado final</dt><dd>{{ order.final_state }}</dd></div>{% endif %}
                 {% if order.cancel_reason %}<div><dt>Motivo de anulación</dt><dd>{{ order.cancel_reason }}</dd></div>{% endif %}
             </dl>
+            {% if not order.serial and not order.closed and (can('supervise') or (can('work') and g.user.id == order.technician)) %}
+            <form method="post" action="{{ url_for('update_order', order_id=order.id) }}" class="row-form">
+                {{ csrf() }}<input type="hidden" name="action" value="record_serial">
+                {{ text('serial','Serie verificada',maximum=80) }}
+                <button class="secondary" type="submit">Registrar serie</button>
+            </form>
+            {% endif %}
             {% if order.stage == 9 and can('receipt') %}
             <a class="button secondary" href="{{ url_for('receipt', order_id=order.id) }}">Ver comprobante final</a>
             {% endif %}

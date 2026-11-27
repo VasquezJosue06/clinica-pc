@@ -26,7 +26,8 @@ CREATE TABLE IF NOT EXISTS registrations (
     id INTEGER PRIMARY KEY, token TEXT UNIQUE NOT NULL, device_id INTEGER NOT NULL REFERENCES devices(id),
     phone TEXT NOT NULL, email TEXT NOT NULL, notice TEXT NOT NULL, notice_version TEXT NOT NULL,
     phone_ok INTEGER NOT NULL, email_ok INTEGER NOT NULL, stats_ok INTEGER NOT NULL,
-    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, consumed INTEGER NOT NULL DEFAULT 0
+    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, consumed INTEGER NOT NULL DEFAULT 0,
+    power TEXT NOT NULL DEFAULT 'No se ha comprobado', issue TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS registrations_device ON registrations(device_id,consumed,id);
 CREATE TABLE IF NOT EXISTS checklists (

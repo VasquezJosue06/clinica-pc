@@ -33,6 +33,10 @@ El piloto se verificó a partir del commit [`83fce37`](https://github.com/Vasque
 
 Estas verificaciones son evidencia de desarrollo. La ejecución local no mide la carga del evento ni acredita una auditoría legal, de seguridad o de accesibilidad. Los formularios emplean etiquetas, navegación por teclado y estados con texto. El contraste y el recorrido completo con tecnologías de asistencia requieren ensayo de aceptación.
 
+## Atención con datos técnicos pendientes
+
+La inscripción acepta equipos que no encienden y permite dejar en blanco marca, modelo y serie. Cada equipo sin serie recibe una referencia de preinscripción distinta, incluso si comparte propietario. Recepción puede completar la información o admitir el equipo con el folio de atención. Una ficha abierta permite incorporar una serie verificada, y el historial admite búsqueda por serie o folio. La prueba `test_intake_without_equipment_data_or_power` verifica la inscripción, la admisión, el registro posterior y el rechazo del vínculo con otro equipo que ya tiene ficha abierta.
+
 ## Roles configurables
 
 `rbac.py` define el catálogo de operaciones y los perfiles iniciales. `schema.sql` relaciona cada cuenta con su rol y cada rol con sus permisos. La interfaz permite crear y editar roles y asignarlos a cuentas. Los controles en servidor vuelven a comprobar los permisos al modificar fichas o accesos, y mantienen la restricción por ficha asignada. [NIST RBAC](https://csrc.nist.gov/glossary/term/role_based_access_control) · [Guía de autorización OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)

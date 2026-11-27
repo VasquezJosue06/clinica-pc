@@ -49,12 +49,13 @@ class WorkflowTest(unittest.TestCase):
         }
         return self.post(self.owner, "/inscripcion", {**values, **extra})
 
-    def receive(self, client, register_id):
+    def receive(self, client, register_id, **extra):
         return self.post(client, "/recepcion", {
             "action": "admit", "registration": register_id, "rut": "12345678-5",
             "activity": "Mantención lógica", "technician": "2", "kind": "Notebook",
             "brand": "Demo", "model": "Equipo", "serial": f"SIM-{register_id}",
             "accessories": "Cargador", "diagnosis": "Inicio lento", "work": "Revisar inicio",
+            **extra,
         })
 
     def action(self, client, order_path, action, **data):
@@ -223,6 +224,39 @@ class WorkflowTest(unittest.TestCase):
         with migrated.app_context():
             self.assertEqual(db().execute("SELECT role FROM users WHERE username='taller.demo'").fetchone()[0],
                              "taller")
+
+    def test_intake_without_equipment_data_or_power(self):
+        common = {"kind": "", "brand": "", "model": "", "power": "No enciende"}
+        first = self.register("", issue="No responde al botón", **common)
+        second = self.register("No sé", issue="Sin imagen", **common)
+        self.assertEqual((first.status_code, second.status_code), (303, 303))
+        self.assertEqual(self.register("", power="desconocido").status_code, 400)
+        self.assertEqual(self.register("provisional:manual").status_code, 400)
+        self.assertEqual(self.row("SELECT COUNT(DISTINCT device_id) FROM registrations")[0], 2)
+        reception = self.login("recepcion")
+        candidates = self.post(reception, "/recepcion", {"rut": "12345678-5"})
+        for text in ("PRE-00001", "PRE-00002", "No responde al botón", "Sin imagen"):
+            self.assertIn(text, candidates.text)
+        self.assertNotIn("provisional:", candidates.text)
+        result = self.receive(reception, 1, kind="", brand="", model="", serial="", diagnosis="", work="")
+        self.assertEqual(result.status_code, 303)
+        self.assertIn("No disponible", reception.get(result.location).text)
+        self.assertIn("Pendiente de diagnóstico", reception.get(result.location).text)
+        identified = self.receive(reception, 2, serial="SERIE-RECUPERADA")
+        self.assertEqual(identified.status_code, 303)
+        self.assertIn("SERIE-RECUPERADA", reception.get(identified.location).text)
+        first_folio, first_id = self.row("SELECT folio,device_id FROM orders ORDER BY id")
+        auditor = self.login("auditor")
+        self.assertIn(first_folio, self.post(auditor, "/historial", {"serial": first_folio.lower()}).text)
+        tech = self.login("tecnico")
+        self.action(tech, result.location, "initial", condition="No funciona", details="No enciende", together="1")
+        self.assertEqual(self.row("SELECT stage FROM orders ORDER BY id")[0], 3)
+        self.action(tech, result.location, "record_serial", serial="SERIE-RECUPERADA")
+        self.assertIn("No disponible", tech.get(result.location).text)
+        self.action(tech, result.location, "record_serial", serial="SERIE-TALLER")
+        self.assertIn("SERIE-TALLER", tech.get(result.location).text)
+        self.assertEqual(self.row("SELECT device_id FROM orders WHERE folio=?", (first_folio,))[0], first_id)
+        self.assertIn(first_folio, self.post(auditor, "/historial", {"serial": "serie-taller"}).text)
 
     def test_rut_validation_and_public_headers(self):
         self.assertEqual(normal_rut("12.345.678-5"), "12345678-5")

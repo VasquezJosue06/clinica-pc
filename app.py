@@ -23,7 +23,10 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from rbac import PERMISSIONS, USER_PERMISSIONS, initialize_roles, migrate_users, permissions, roles
 
 ACTIVITIES = ("Mantención física", "Mantención lógica", "Formateo")
-DEVICE_TYPES = ("Notebook", "Computador de escritorio", "Otro")
+UNKNOWN_TYPE = "Por identificar"
+DEVICE_TYPES = ("Notebook", "Computador de escritorio", "Otro", UNKNOWN_TYPE)
+POWER_STATES = ("Enciende", "No enciende", "No se ha comprobado")
+INTERNAL_SERIAL_PREFIX = "provisional:"
 CONDITIONS = ("Funciona", "Funciona parcialmente", "No funciona")
 FINAL_STATES = ("Operativo", "Operativo con observaciones", "Sin reparación", "Derivado")
 NOTICE_VERSION = "piloto-1"
@@ -73,6 +76,22 @@ def identifier(name):
     if not value.isascii() or not value.isdecimal() or int(value) < 1:
         raise InputError("Seleccione un registro válido.")
     return int(value)
+
+
+def equipment_fields():
+    kind = choice("kind", "Tipo", DEVICE_TYPES) if request.form.get("kind", "").strip() else UNKNOWN_TYPE
+    brand = field("brand", "Marca", 80, optional=True)
+    model = field("model", "Modelo", 80, optional=True)
+    return kind, brand, model, equipment_serial()
+
+
+def equipment_serial():
+    serial = field("serial", "Serie", 80, optional=True)
+    if serial.casefold() in {"no sé", "no se", "sin serie", "desconocido", "no disponible", "por identificar"}:
+        return ""
+    if serial.casefold().startswith(INTERNAL_SERIAL_PREFIX):
+        raise InputError("Ingrese la serie del fabricante o deje el campo en blanco.")
+    return serial
 
 
 def create_app(config=None):
@@ -155,7 +174,7 @@ def create_app(config=None):
     @app.context_processor
     def template_values():
         return dict(roles=roles(db()) if g.get("user") else {}, can=can, activities=ACTIVITIES,
-                    types=DEVICE_TYPES, conditions=CONDITIONS,
+                    types=DEVICE_TYPES, power_states=POWER_STATES, conditions=CONDITIONS,
                     final_states=FINAL_STATES, notice=NOTICE)
 
     @app.errorhandler(400)
@@ -250,7 +269,7 @@ def get_order(order_id, conn=None):
     conn = db() if conn is None else conn
     row = conn.execute("""
         SELECT o.*, w.name AS owner, w.rut, r.phone_ok, r.email_ok, r.phone, r.email,
-               r.stats_ok, r.notice_version, r.created AS registered_at,
+               r.stats_ok, r.power, r.issue, r.notice_version, r.created AS registered_at,
                c.items, c.year, c.version, u.username AS technician_name
         FROM orders o JOIN devices d ON d.id=o.device_id JOIN owners w ON w.id=d.owner_id
         JOIN registrations r ON r.id=o.registration_id JOIN checklists c ON c.id=o.checklist_id
@@ -296,23 +315,26 @@ def register_routes(app):
                 raise InputError("Revise el número de teléfono.")
             if email and not re.fullmatch(r"[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+", email):
                 raise InputError("Revise el correo electrónico.")
-            kind = choice("kind", "Tipo", DEVICE_TYPES)
-            brand, model, serial = (field(k, label, 80) for k, label in
-                                    (("brand", "Marca"), ("model", "Modelo"), ("serial", "Serie")))
+            kind, brand, model, serial = equipment_fields()
+            power = (choice("power", "¿Enciende el equipo?", POWER_STATES)
+                     if request.form.get("power") else POWER_STATES[-1])
+            issue = field("issue", "Motivo de la visita", 500, optional=True)
+            device_serial = serial or INTERNAL_SERIAL_PREFIX + secrets.token_hex(16)
             token = secrets.token_urlsafe(24)
             with transaction() as conn:
                 conn.execute("INSERT OR IGNORE INTO owners(rut,name,phone,email) VALUES(?,?,?,?)",
                              (rut, name, phone, email))
                 owner = conn.execute("SELECT id FROM owners WHERE rut=?", (rut,)).fetchone()["id"]
                 conn.execute("""INSERT OR IGNORE INTO devices(owner_id,kind,brand,model,serial)
-                                VALUES(?,?,?,?,?)""", (owner, kind, brand, model, serial))
+                                VALUES(?,?,?,?,?)""", (owner, kind, brand, model, device_serial))
                 device = conn.execute("SELECT id FROM devices WHERE owner_id=? AND serial=?",
-                                      (owner, serial)).fetchone()["id"]
+                                      (owner, device_serial)).fetchone()["id"]
                 item = conn.execute("""
-                    INSERT INTO registrations(token,device_id,phone,email,notice,notice_version,phone_ok,email_ok,stats_ok)
-                    VALUES(?,?,?,?,?,?,?,?,?)
+                    INSERT INTO registrations(token,device_id,phone,email,notice,notice_version,
+                                              phone_ok,email_ok,stats_ok,power,issue)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?)
                 """, (token, device, phone, email, NOTICE, NOTICE_VERSION,
-                      phone_ok, email_ok, stats_ok)).lastrowid
+                      phone_ok, email_ok, stats_ok, power, issue)).lastrowid
                 audit(conn, "preinscripcion", "inscripcion", item)
         except InputError as exc:
             flash(str(exc), "error")
@@ -406,10 +428,9 @@ def register_routes(app):
         if request.method == "POST":
             try:
                 rut = normal_rut(field("rut", "RUT", 16))
-                if request.form.get("action") == "admit":
-                    return admit_order(rut)
                 candidates = db().execute("""
-                    SELECT d.*, w.name, r.id AS registration_id, r.created,
+                    SELECT d.id,d.kind,d.brand,d.model,w.name,r.id AS registration_id,r.created,r.power,r.issue,
+                           CASE WHEN d.serial LIKE 'provisional:%' THEN '' ELSE d.serial END AS serial,
                            EXISTS(SELECT 1 FROM orders o WHERE o.device_id=d.id AND o.closed IS NULL) AS open
                     FROM devices d JOIN owners w ON w.id=d.owner_id JOIN registrations r ON r.device_id=d.id
                     WHERE w.rut=? AND r.consumed=0 AND r.id=(
@@ -418,6 +439,8 @@ def register_routes(app):
                     )
                     ORDER BY r.id DESC LIMIT 50
                 """, (rut,)).fetchall()
+                if request.form.get("action") == "admit":
+                    return admit_order(rut)
                 if not candidates:
                     flash("No hay preinscripciones pendientes para ese RUT.", "error")
             except InputError as exc:
@@ -457,6 +480,10 @@ def register_routes(app):
                         reason = field("reason", "Motivo", 600)
                         conn.execute("""UPDATE orders SET status='Anulada', cancel_reason=?,
                                         closed=CURRENT_TIMESTAMP WHERE id=?""", (reason, order_id))
+                elif action == "record_serial":
+                    if not (can("supervise") or (can("work") and order["technician"] == g.user["id"])):
+                        abort(403)
+                    record_serial(conn, order)
                 else:
                     if not can("work") or order["technician"] != g.user["id"]:
                         abort(403)
@@ -465,6 +492,8 @@ def register_routes(app):
             flash("Se guardó el cambio.", "success")
         except InputError as exc:
             flash(str(exc), "error")
+        except sqlite3.IntegrityError:
+            flash("No se pudo vincular la serie. El equipo puede tener otra ficha abierta.", "error")
         return redirect(url_for("order_detail", order_id=order_id), 303)
 
     @app.get("/fichas/<int:order_id>/comprobante")
@@ -506,14 +535,14 @@ def register_routes(app):
         rows = []
         if request.method == "POST":
             try:
-                serial = field("serial", "Serie", 80)
+                serial = field("serial", "Serie o folio", 80)
                 rows = db().execute("""SELECT id,folio,kind,brand,model,status,created FROM orders
-                                       WHERE serial=? COLLATE NOCASE ORDER BY id DESC LIMIT 100""",
-                                    (serial,)).fetchall()
+                                       WHERE serial=? COLLATE NOCASE OR folio=? COLLATE NOCASE
+                                       ORDER BY id DESC LIMIT 100""", (serial, serial)).fetchall()
                 if not rows:
-                    flash("No hay fichas con ese número de serie.", "error")
+                    flash("No hay fichas con esa serie o folio.", "error")
                 with transaction() as conn:
-                    audit(conn, "consulta_serie", "historial", 0)
+                    audit(conn, "consulta_historial", "historial", 0)
             except InputError as exc:
                 flash(str(exc), "error")
         return render_template("history.html", orders=rows)
@@ -649,17 +678,15 @@ def technician_id(conn):
 def admit_order(rut):
     registration = identifier("registration")
     activity = choice("activity", "Actividad", ACTIVITIES)
-    kind = choice("kind", "Tipo", DEVICE_TYPES)
-    brand, model, serial = (field(k, label, 80) for k, label in
-                            (("brand", "Marca"), ("model", "Modelo"), ("serial", "Serie")))
+    kind, brand, model, serial = equipment_fields()
     accessories = field("accessories", "Accesorios", 300)
-    diagnosis = field("diagnosis", "Diagnóstico inicial", 700)
-    work = field("work", "Trabajo a realizar", 700)
+    diagnosis = field("diagnosis", "Diagnóstico inicial", 700, optional=True) or "Pendiente de diagnóstico"
+    work = field("work", "Trabajo a realizar", 700, optional=True) or "Por definir en evaluación técnica"
     try:
         with transaction() as conn:
             refresh_permissions(conn, "receive")
             entry = conn.execute("""
-                SELECT r.*,w.rut FROM registrations r JOIN devices d ON d.id=r.device_id
+                SELECT r.*,w.rut,d.owner_id FROM registrations r JOIN devices d ON d.id=r.device_id
                 JOIN owners w ON w.id=d.owner_id WHERE r.id=? AND w.rut=?
             """, (registration, rut)).fetchone()
             if entry is None:
@@ -676,20 +703,51 @@ def admit_order(rut):
                                      (activity, datetime.now(ZONE).year)).fetchone()
             if checklist is None:
                 raise InputError("Configure la pauta de esta actividad antes de admitir el equipo.")
-            conn.execute("UPDATE devices SET kind=?,brand=?,model=?,serial=? WHERE id=?",
-                         (kind, brand, model, serial, entry["device_id"]))
+            device_id = resolve_device(conn, entry["device_id"], entry["owner_id"], serial)
+            conn.execute("UPDATE devices SET kind=?,brand=?,model=? WHERE id=?",
+                         (kind, brand, model, device_id))
+            conn.execute("UPDATE registrations SET device_id=? WHERE id=?", (device_id, registration))
             folio = "PC-" + secrets.token_hex(5).upper()
             item = conn.execute("""
                 INSERT INTO orders(folio,registration_id,device_id,technician,checklist_id,activity,
                                    kind,brand,model,serial,accessories,diagnosis,work)
                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
-            """, (folio, registration, entry["device_id"], technician, checklist["id"], activity,
+            """, (folio, registration, device_id, technician, checklist["id"], activity,
                   kind, brand, model, serial, accessories, diagnosis, work)).lastrowid
-            conn.execute("UPDATE registrations SET consumed=1 WHERE device_id=?", (entry["device_id"],))
+            conn.execute("UPDATE registrations SET consumed=1 WHERE device_id=?", (device_id,))
             audit(conn, "recepcion", "ficha", item)
     except sqlite3.IntegrityError as exc:
         raise InputError("Ya existe una ficha abierta para el equipo o la serie pertenece a otro equipo del propietario.") from exc
     return redirect(url_for("order_detail", order_id=item), 303)
+
+
+def resolve_device(conn, device_id, owner_id, serial):
+    if not serial:
+        return device_id
+    match = conn.execute("SELECT id FROM devices WHERE owner_id=? AND serial=?",
+                         (owner_id, serial)).fetchone()
+    if match:
+        return match["id"]
+    previous = conn.execute("SELECT serial FROM devices WHERE id=?", (device_id,)).fetchone()["serial"]
+    if previous.startswith(INTERNAL_SERIAL_PREFIX):
+        conn.execute("UPDATE devices SET serial=? WHERE id=?", (serial, device_id))
+        return device_id
+    return conn.execute("""
+        INSERT INTO devices(owner_id,kind,brand,model,serial)
+        SELECT owner_id,kind,brand,model,? FROM devices WHERE id=?
+    """, (serial, device_id)).lastrowid
+
+
+def record_serial(conn, order):
+    if order["serial"]:
+        raise InputError("La ficha ya tiene una serie registrada.")
+    serial = equipment_serial()
+    if not serial:
+        raise InputError("Ingrese la serie verificada del fabricante.")
+    owner_id = conn.execute("SELECT owner_id FROM devices WHERE id=?", (order["device_id"],)).fetchone()[0]
+    device_id = resolve_device(conn, order["device_id"], owner_id, serial)
+    conn.execute("UPDATE orders SET device_id=?,serial=? WHERE id=?", (device_id, serial, order["id"]))
+    conn.execute("UPDATE registrations SET device_id=? WHERE id=?", (device_id, order["registration_id"]))
 
 
 def advance(conn, order, action):
@@ -848,6 +906,11 @@ def register_commands(app):
         os.chmod(app.config["DATABASE"], 0o600)
         with transaction() as conn:
             initialize_roles(conn)
+            columns = {column["name"] for column in conn.execute("PRAGMA table_info(registrations)")}
+            if "power" not in columns:
+                conn.execute("ALTER TABLE registrations ADD COLUMN power TEXT NOT NULL DEFAULT 'No se ha comprobado'")
+            if "issue" not in columns:
+                conn.execute("ALTER TABLE registrations ADD COLUMN issue TEXT NOT NULL DEFAULT ''")
         migrate_users(conn)
         defaults = [
             ("Inspeccionar carcasa y puertos", "Limpiar superficies", "Verificar ventilación"),
