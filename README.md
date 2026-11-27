@@ -81,7 +81,7 @@ Con Flask iniciado, abra [Clínica del PC](http://127.0.0.1:8000/). La inscripci
 
 ### Credenciales de la demostración local
 
-Abra **Acceso del equipo** en la instancia local preparada para la demostración. Estas cuentas y claves corresponden a esa base SQLite de prueba.
+Abra **Acceso del equipo** en la instancia local preparada para la demostración. Puede conservar las mismas credenciales en una base nueva ejecutando `seed-demo` justo después de `init-db`. Use el Python de `.venv` e invoque `-m flask --app app seed-demo` en lugar de `add-user` e `import-users`.
 
 | Rol | Usuario | Contraseña de demostración |
 | --- | --- | --- |
@@ -91,7 +91,7 @@ Abra **Acceso del equipo** en la instancia local preparada para la demostración
 | Supervisión | `supervisor.demo` | `Demo-6dc27a8bb14842a8` |
 | Auditoría | `auditor.demo` | `Demo-6398e88e47362ddd` |
 
-En una instalación nueva, use la clave que eligió para Administración y las que muestra la terminal al importar el CSV. La base SQLite de demostración se conserva fuera de Git. Reserve estas claves de ejemplo para la instancia local de prueba.
+Si ya creó cuentas mediante `add-user` o `import-users`, cada cuenta conserva su clave actual. `seed-demo` solo crea las cuentas que faltan. Las bases preparadas con este comando aceptan inicio de sesión desde el mismo equipo. Use estas claves únicamente para prácticas con datos ficticios.
 
 ### Propietario e inscripción
 

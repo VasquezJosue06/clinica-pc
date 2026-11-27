@@ -351,6 +351,10 @@ def register_routes(app):
 
     @app.route("/acceso", methods=["GET", "POST"])
     def login():
+        if request.method == "POST" and request.remote_addr not in ("127.0.0.1", "::1"):
+            demo_only = db().execute("SELECT 1 FROM settings WHERE key='local_demo_only'").fetchone()
+            if demo_only:
+                abort(403)
         if request.method == "GET":
             return render_template("login.html")
         throttle("login", 20)
@@ -940,6 +944,37 @@ def register_commands(app):
         except (InputError, sqlite3.IntegrityError) as exc:
             raise click.ClickException(str(exc) if isinstance(exc, InputError) else "El usuario ya existe.") from exc
         click.echo("Cuenta creada.")
+
+    @app.cli.command("seed-demo")
+    def seed_demo():
+        """Crea las cuentas de prueba con las claves del README."""
+        if app.config["SESSION_COOKIE_SECURE"]:
+            raise click.ClickException("Las cuentas de demostración son para el servidor local.")
+        demo_accounts = (
+            ("administracion.demo", "administrador", "Demo-7b8b556cbbbfd50b"),
+            ("recepcion.demo", "recepcion", "Demo-1100f5da21e7739f"),
+            ("tecnico.demo", "tecnico", "Demo-6fa6ce59c70f3071"),
+            ("supervisor.demo", "supervisor", "Demo-6dc27a8bb14842a8"),
+            ("auditor.demo", "auditor", "Demo-6398e88e47362ddd"),
+        )
+        with transaction() as conn:
+            existing = conn.execute("SELECT username FROM users").fetchall()
+            known = {username for username, _, _ in demo_accounts}
+            if any(row["username"] not in known for row in existing):
+                raise click.ClickException("Use una base destinada a la demostración.")
+            if not existing and conn.execute("SELECT 1 FROM owners LIMIT 1").fetchone():
+                raise click.ClickException("Use una base nueva para las cuentas de demostración.")
+            for username, role, password in demo_accounts:
+                if conn.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
+                    continue
+                if role not in roles(conn):
+                    raise click.ClickException("Ejecute init-db para preparar los roles iniciales.")
+                item = conn.execute("INSERT INTO users(username,password,role) VALUES(?,?,?)",
+                                    (username, generate_password_hash(password), role)).lastrowid
+                conn.execute("INSERT INTO audit(role,action,entity,entity_id) VALUES(?,?,?,?)",
+                             ("operacion", "crear_cuenta_demo", "cuenta", item))
+            conn.execute("INSERT OR IGNORE INTO settings VALUES ('local_demo_only','1')")
+        click.echo("Cuentas de demostración listas. Las cuentas existentes conservan su contraseña y rol.")
 
     @app.cli.command("import-users")
     @click.argument("file", type=click.File("r", encoding="utf-8-sig"))
