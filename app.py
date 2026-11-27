@@ -1007,16 +1007,17 @@ def register_commands(app):
         click.echo("Cuenta creada.")
 
     @app.cli.command("seed-demo")
-    def seed_demo():
+    @click.option("--reset-passwords", is_flag=True, help="Actualiza las claves de una base de demostración existente.")
+    def seed_demo(reset_passwords):
         """Crea las cuentas de prueba y diez recepciones ficticias."""
         if app.config["SESSION_COOKIE_SECURE"]:
             raise click.ClickException("Las cuentas de demostración son para el servidor local.")
         demo_accounts = (
-            ("administracion.demo", "administrador", "Demo-7b8b556cbbbfd50b"),
-            ("recepcion.demo", "recepcion", "Demo-1100f5da21e7739f"),
-            ("tecnico.demo", "tecnico", "Demo-6fa6ce59c70f3071"),
-            ("supervisor.demo", "supervisor", "Demo-6dc27a8bb14842a8"),
-            ("auditor.demo", "auditor", "Demo-6398e88e47362ddd"),
+            ("administracion.demo", "administrador", "DemoAdmin123"),
+            ("recepcion.demo", "recepcion", "DemoRecepcion123"),
+            ("tecnico.demo", "tecnico", "DemoTecnico123"),
+            ("supervisor.demo", "supervisor", "DemoSupervisor123"),
+            ("auditor.demo", "auditor", "DemoAuditor123"),
         )
         with transaction() as conn:
             existing = conn.execute("SELECT username FROM users").fetchall()
@@ -1025,8 +1026,18 @@ def register_commands(app):
                 raise click.ClickException("Use una base destinada a la demostración.")
             if not existing and conn.execute("SELECT 1 FROM owners LIMIT 1").fetchone():
                 raise click.ClickException("Use una base nueva para las cuentas de demostración.")
+            if reset_passwords and not conn.execute(
+                "SELECT 1 FROM settings WHERE key='local_demo_only' AND value='1'"
+            ).fetchone():
+                raise click.ClickException("Use --reset-passwords en una base preparada con seed-demo.")
             for username, role, password in demo_accounts:
-                if conn.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
+                account = conn.execute("SELECT id FROM users WHERE username=?", (username,)).fetchone()
+                if account:
+                    if reset_passwords:
+                        conn.execute("UPDATE users SET password=? WHERE id=?",
+                                     (generate_password_hash(password), account["id"]))
+                        conn.execute("INSERT INTO audit(role,action,entity,entity_id) VALUES(?,?,?,?)",
+                                     ("operacion", "actualizar_clave_demo", "cuenta", account["id"]))
                     continue
                 if role not in roles(conn):
                     raise click.ClickException("Ejecute init-db para preparar los roles iniciales.")
@@ -1036,7 +1047,10 @@ def register_commands(app):
                              ("operacion", "crear_cuenta_demo", "cuenta", item))
             conn.execute("INSERT OR IGNORE INTO settings VALUES ('local_demo_only','1')")
             created_orders = seed_demo_orders(conn)
-        click.echo("Cuentas de demostración listas. Las cuentas existentes conservan su contraseña y rol.")
+        if reset_passwords:
+            click.echo("Cuentas de demostración listas con las contraseñas actualizadas.")
+        else:
+            click.echo("Cuentas de demostración listas. Las cuentas existentes conservan su contraseña y rol.")
         click.echo(f"Recepciones de demostración listas (PC-DEMO-01 a PC-DEMO-10). Nuevas: {created_orders}.")
 
     @app.cli.command("import-users")

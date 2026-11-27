@@ -85,13 +85,13 @@ Abra **Acceso del equipo** en la instancia local preparada para la demostración
 
 | Rol | Usuario | Contraseña de demostración |
 | --- | --- | --- |
-| Administración | `administracion.demo` | `Demo-7b8b556cbbbfd50b` |
-| Recepción | `recepcion.demo` | `Demo-1100f5da21e7739f` |
-| Técnico | `tecnico.demo` | `Demo-6fa6ce59c70f3071` |
-| Supervisión | `supervisor.demo` | `Demo-6dc27a8bb14842a8` |
-| Auditoría | `auditor.demo` | `Demo-6398e88e47362ddd` |
+| Administración | `administracion.demo` | `DemoAdmin123` |
+| Recepción | `recepcion.demo` | `DemoRecepcion123` |
+| Técnico | `tecnico.demo` | `DemoTecnico123` |
+| Supervisión | `supervisor.demo` | `DemoSupervisor123` |
+| Auditoría | `auditor.demo` | `DemoAuditor123` |
 
-Si ya creó cuentas mediante `add-user` o `import-users`, cada cuenta conserva su clave actual. `seed-demo` conserva las cuentas existentes y crea las que faltan. Las bases preparadas con este comando aceptan inicio de sesión desde el mismo equipo. Use estas claves únicamente para prácticas con datos ficticios.
+Por defecto, `seed-demo` conserva las contraseñas existentes y crea las cuentas que faltan. Si la base ya fue preparada con `seed-demo`, ejecute `flask --app app seed-demo --reset-passwords` en el entorno virtual para aplicar las claves de la tabla sin reiniciar las fichas. Las bases preparadas con este comando aceptan inicio de sesión desde el mismo equipo. Use estas claves únicamente para prácticas con datos ficticios.
 
 ### Diez equipos de demostración ya recibidos
 
