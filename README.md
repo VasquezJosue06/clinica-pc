@@ -6,25 +6,64 @@ Recepción valida el RUT y selecciona el equipo. El técnico registra verificaci
 
 ## Instalación y ejecución local
 
-Requiere Git, Python 3.12 y la zona horaria `America/Santiago` disponible en el sistema. Para clonar el repositorio privado se necesita una cuenta de GitHub con acceso. Si ya tiene la carpeta, comience en la creación del entorno virtual.
+Use **Python 3.12** para reproducir el entorno de evaluación. Flask y los datos de zona horaria se instalan desde `requirements.txt`. SQLite viene incluido con Python estándar. Necesita Internet para obtener el código e instalar dependencias. Después puede ejecutar la demostración sin conexión.
 
-En Linux o macOS:
+### Obtener el proyecto
+
+Si ya tiene la carpeta `clinica-pc`, ábrala en una terminal y pase al paso siguiente. Para clonar necesita [Git](https://git-scm.com/downloads) y acceso al repositorio privado.
 
 ```bash
 git clone https://github.com/VasquezJosue06/clinica-pc.git
 cd clinica-pc
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m flask --app app init-db
-python -m flask --app app add-user administracion.demo administrador
-python -m flask --app app import-users docs/cuentas-demo.csv
-python -m flask --app app run --host 127.0.0.1 --port 8000
 ```
 
-En sistemas con [uv](https://docs.astral.sh/uv/) también se puede crear el entorno con `uv venv --python 3.12 .venv` e instalar con `uv pip install --python .venv/bin/python -r requirements.txt`. Tras activar el entorno, los comandos de Flask son los mismos. Este procedimiento con uv se verificó desde un clon limpio.
+Con acceso a GitHub también puede elegir **Code → Download ZIP**, extraerlo y abrir la carpeta que contiene `app.py` y `requirements.txt`.
 
-Abra [Clínica del PC](http://127.0.0.1:8000/). La creación del administrador solicita una contraseña de al menos 12 caracteres. El CSV genera claves aleatorias individuales que se muestran una vez en la terminal. Cada participante puede reemplazarla desde **Mi cuenta**. Guarde las claves fuera del repositorio y use exclusivamente datos ficticios.
+### Linux o macOS
+
+```bash
+python3.12 --version
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m flask --app app init-db
+.venv/bin/python -m flask --app app add-user administracion.demo administrador
+.venv/bin/python -m flask --app app import-users docs/cuentas-demo.csv
+.venv/bin/python -m flask --app app run --host 127.0.0.1 --port 8000
+```
+
+### Windows con PowerShell
+
+```powershell
+py -3.12 --version
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m flask --app app init-db
+.\.venv\Scripts\python.exe -m flask --app app add-user administracion.demo administrador
+.\.venv\Scripts\python.exe -m flask --app app import-users docs/cuentas-demo.csv
+.\.venv\Scripts\python.exe -m flask --app app run --host 127.0.0.1 --port 8000
+```
+
+Las rutas anteriores ejecutan el Python del entorno virtual directamente, sin activar scripts de PowerShell. Si `py` no existe pero `python --version` muestra 3.12, use `python` en lugar de `py -3.12`.
+
+### Abrir y usar la aplicación
+
+Abra [Clínica del PC](http://127.0.0.1:8000/). Al crear el administrador, escriba una contraseña de al menos 12 caracteres y confírmela. La terminal puede ocultar lo que escribe. El comando de importación muestra una clave inicial por cuenta. Use solo datos ficticios y guarde las claves fuera de Git.
+
+Los comandos de creación e importación se ejecutan **una vez para cada base nueva**. Para volver a abrir el proyecto, ejecute solo el último comando de su sistema. Use `Ctrl+C` para detener el servidor. La base queda en `instance/clinica.sqlite3`.
+
+### Si algo falta o aparece un error
+
+| Síntoma | Solución |
+| --- | --- |
+| Python 3.12 falta o tiene otra versión | Instale [Python 3.12](https://www.python.org/downloads/) o [uv](https://docs.astral.sh/uv/getting-started/installation/). Con uv ejecute `uv venv --python 3.12 .venv` para obtener la versión adecuada. Si la carpeta `.venv` se creó con otro Python, renómbrela antes de recrearla. |
+| Faltan `venv` o `pip` | Con uv, cree el entorno con el comando anterior. En Linux o macOS instale con `uv pip install --python .venv/bin/python -r requirements.txt`. En Windows use `uv pip install --python .\.venv\Scripts\python.exe -r requirements.txt`. Continúe con `init-db` en el bloque de su sistema. |
+| `No module named flask` o `ZoneInfoNotFoundError` | Use el ejecutable de `.venv` y vuelva a instalar `requirements.txt`. Incluye `tzdata` para equipos sin datos de zona horaria. |
+| GitHub devuelve `Repository not found` | Inicie sesión con la cuenta habilitada para el repositorio privado. Si ya tiene el código local, puede omitir la clonación. |
+| No se encuentra `app.py` o `requirements.txt` | Abra la terminal en la carpeta extraída o clonada que contiene esos archivos. |
+| SQLite indica que faltan tablas | Ejecute el comando `init-db` del bloque de su sistema y vuelva a iniciar el servidor. |
+| El puerto 8000 está ocupado | Use `--port 8001` en el comando de inicio y abra [http://127.0.0.1:8001/](http://127.0.0.1:8001/). |
+
+La instalación y las pruebas se verificaron en Linux con Python 3.12. Las instrucciones para macOS y Windows usan los comandos propios de cada plataforma. [Entornos virtuales de Python](https://docs.python.org/3.12/library/venv.html) · [Python administrado con uv](https://docs.astral.sh/uv/concepts/python-versions/)
 
 ## Recorrido de evaluación
 
