@@ -91,7 +91,13 @@ Abra **Acceso del equipo** en la instancia local preparada para la demostración
 | Supervisión | `supervisor.demo` | `Demo-6dc27a8bb14842a8` |
 | Auditoría | `auditor.demo` | `Demo-6398e88e47362ddd` |
 
-Si ya creó cuentas mediante `add-user` o `import-users`, cada cuenta conserva su clave actual. `seed-demo` solo crea las cuentas que faltan. Las bases preparadas con este comando aceptan inicio de sesión desde el mismo equipo. Use estas claves únicamente para prácticas con datos ficticios.
+Si ya creó cuentas mediante `add-user` o `import-users`, cada cuenta conserva su clave actual. `seed-demo` conserva las cuentas existentes y crea las que faltan. Las bases preparadas con este comando aceptan inicio de sesión desde el mismo equipo. Use estas claves únicamente para prácticas con datos ficticios.
+
+### Diez equipos de demostración ya recibidos
+
+El mismo comando `seed-demo` carga **diez recepciones ficticias**, con folios `PC-DEMO-01` a `PC-DEMO-10`. Incluye equipos con distintas fallas, solicitudes de mantención y un equipo sin serie que no enciende. Son fichas ya admitidas y asignadas a `tecnico.demo`. Ingrese con esa cuenta, abra **Fichas** y elija un folio para comenzar la verificación inicial.
+
+Puede repetir el comando. Las fichas existentes conservan su folio, estado, observaciones y asignación. Para probar también la inscripción y la recepción manual, use el recorrido siguiente con un equipo distinto.
 
 ### Propietario e inscripción
 

@@ -900,6 +900,67 @@ def update_settings():
     raise InputError("Acción desconocida.")
 
 
+DEMO_DEVICES = (
+    ("Notebook", "Aula", "Portátil 14", "Enciende", "Arranque lento", "Mantención lógica", "Cargador"),
+    ("Computador de escritorio", "Taller", "Torre S", "No enciende", "Sin respuesta al botón", "Mantención física", "Cable de poder"),
+    ("Notebook", "Aula", "Portátil 15", "Enciende", "Ventilador ruidoso", "Mantención física", "Cargador"),
+    ("Computador de escritorio", "Taller", "Mini PC", "Enciende", "Solicita reinstalación", "Formateo", "Adaptador"),
+    ("Notebook", "Campus", "Convertible", "Enciende", "Pantalla sin imagen", "Mantención física", "Ninguno"),
+    ("Notebook", "Campus", "Estudio 13", "Enciende", "Sistema se congela", "Mantención lógica", "Cargador"),
+    ("Computador de escritorio", "Taller", "Estación M", "Enciende", "Limpieza preventiva", "Mantención física", "Ninguno"),
+    ("Notebook", "Aula", "Portátil 16", "Enciende", "Falla al iniciar el sistema", "Formateo", "Cargador"),
+    ("Notebook", "Campus", "Estudio 15", "No se ha comprobado", "Solicita revisión general", "Mantención lógica", "Bolso y cargador"),
+    (UNKNOWN_TYPE, "", "", "No enciende", "Equipo sin datos técnicos identificados", "Mantención física", "Ninguno"),
+)
+
+
+def seed_demo_orders(conn):
+    pending = [(index, case) for index, case in enumerate(DEMO_DEVICES, start=1)
+               if not conn.execute("SELECT 1 FROM orders WHERE folio=?", (f"PC-DEMO-{index:02}",)).fetchone()]
+    if not pending:
+        return 0
+    technician = conn.execute(USER_PERMISSIONS + """
+        WHERE rp.permission='work' AND u.active=1 AND u.username='tecnico.demo'
+    """).fetchone()
+    if technician is None:
+        raise click.ClickException("La cuenta tecnico.demo debe estar activa y tener permiso para trabajar fichas.")
+    reception = conn.execute("SELECT id,role FROM users WHERE username='recepcion.demo'").fetchone()
+    for index, (kind, brand, model, power, issue, activity, accessories) in pending:
+        folio = f"PC-DEMO-{index:02}"
+        name = f"Propietario ficticio {index:02}"
+        email = f"equipo{index:02}@example.com"
+        body = str(99900000 + index)
+        digit = (-sum(int(n) * (2 + i % 6) for i, n in enumerate(reversed(body)))) % 11
+        rut = f"{body}-{'K' if digit == 10 else digit}"
+        serial = f"SIM-DEMO-{index:02}" if brand else ""
+        device_serial = serial or INTERNAL_SERIAL_PREFIX + secrets.token_hex(16)
+        checklist = conn.execute("""SELECT id FROM checklists WHERE activity=? AND year<=?
+                                    ORDER BY year DESC,version DESC LIMIT 1""",
+                                 (activity, datetime.now(ZONE).year)).fetchone()
+        if checklist is None:
+            raise click.ClickException("Ejecute init-db para preparar las pautas iniciales.")
+        if conn.execute("SELECT 1 FROM owners WHERE rut=?", (rut,)).fetchone():
+            raise click.ClickException("Una identificación de prueba ya está ocupada. Use una base nueva de demostración.")
+        owner_id = conn.execute("INSERT INTO owners(rut,name,phone,email) VALUES(?,?,'',?)",
+                                (rut, name, email)).lastrowid
+        device_id = conn.execute("INSERT INTO devices(owner_id,kind,brand,model,serial) VALUES(?,?,?,?,?)",
+                                 (owner_id, kind, brand, model, device_serial)).lastrowid
+        registration_id = conn.execute("""
+            INSERT INTO registrations(token,device_id,phone,email,notice,notice_version,
+                                      phone_ok,email_ok,stats_ok,consumed,power,issue)
+            VALUES(?,?,'',?,?,?,0,1,1,1,?,?)
+        """, (secrets.token_urlsafe(24), device_id, email, NOTICE, NOTICE_VERSION, power, issue)).lastrowid
+        order_id = conn.execute("""
+            INSERT INTO orders(folio,registration_id,device_id,technician,checklist_id,activity,
+                               kind,brand,model,serial,accessories,diagnosis,work)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,'Pendiente de diagnóstico',?)
+        """, (folio, registration_id, device_id, technician["id"], checklist["id"], activity,
+              kind, brand, model, serial, accessories, f"Evaluar el equipo: {issue}")).lastrowid
+        conn.execute("INSERT INTO audit(actor_id,role,action,entity,entity_id) VALUES (?,?,?,?,?)",
+                     (reception["id"], reception["role"], "recepcion_demo", "ficha", order_id))
+    return len(pending)
+
+
 def register_commands(app):
     @app.cli.command("init-db")
     def init_db():
@@ -947,7 +1008,7 @@ def register_commands(app):
 
     @app.cli.command("seed-demo")
     def seed_demo():
-        """Crea las cuentas de prueba con las claves del README."""
+        """Crea las cuentas de prueba y diez recepciones ficticias."""
         if app.config["SESSION_COOKIE_SECURE"]:
             raise click.ClickException("Las cuentas de demostración son para el servidor local.")
         demo_accounts = (
@@ -974,7 +1035,9 @@ def register_commands(app):
                 conn.execute("INSERT INTO audit(role,action,entity,entity_id) VALUES(?,?,?,?)",
                              ("operacion", "crear_cuenta_demo", "cuenta", item))
             conn.execute("INSERT OR IGNORE INTO settings VALUES ('local_demo_only','1')")
+            created_orders = seed_demo_orders(conn)
         click.echo("Cuentas de demostración listas. Las cuentas existentes conservan su contraseña y rol.")
+        click.echo(f"Recepciones de demostración listas (PC-DEMO-01 a PC-DEMO-10). Nuevas: {created_orders}.")
 
     @app.cli.command("import-users")
     @click.argument("file", type=click.File("r", encoding="utf-8-sig"))
