@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "forms.html" import csrf, text with context %}
+{% block title %}Acceso del equipo{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Acceso del equipo</h1><p class="lede">Ingrese con su cuenta individual de la jornada.</p></div>
+<form class="panel form-stack compact" method="post">
+    {{ csrf() }}
+    {{ text('username','Usuario',request.form.get('username',''),maximum=32,autocomplete='username') }}
+    {{ text('password','Contraseña',type='password',maximum=128,autocomplete='current-password') }}
+    <button type="submit">Ingresar</button>
+</form>
+{% endblock %}

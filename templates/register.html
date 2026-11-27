@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "forms.html" import csrf, text, choices, check with context %}
+{% block title %}Inscripción{% endblock %}
+{% block body %}
+<div class="page-head">
+    <p class="eyebrow">Inscripción por QR</p>
+    <h1>Inscriba su equipo</h1>
+    <p class="lede">Complete un formulario por equipo. Los campos de contacto son obligatorios solo si autoriza su uso.</p>
+</div>
+<form method="post" class="panel form-stack narrow">
+    {{ csrf() }}
+    <fieldset>
+        <legend>Datos del propietario</legend>
+        <div class="grid">
+            {{ text('name','Nombre completo',request.form.get('name',''),maximum=100,autocomplete='name') }}
+            {{ text('rut','RUT (ejemplo 12.345.678-5)',request.form.get('rut',''),maximum=16) }}
+            {{ text('phone','Teléfono',request.form.get('phone',''),type='tel',maximum=24,required=false,autocomplete='tel') }}
+            {{ text('email','Correo electrónico',request.form.get('email',''),type='email',maximum=150,required=false,autocomplete='email') }}
+        </div>
+    </fieldset>
+    <fieldset>
+        <legend>Datos del equipo</legend>
+        <div class="grid">
+            {{ choices('kind','Tipo de equipo',types,request.form.get('kind','')) }}
+            {{ text('brand','Marca',request.form.get('brand',''),maximum=80) }}
+            {{ text('model','Modelo',request.form.get('model',''),maximum=80) }}
+            {{ text('serial','Número de serie',request.form.get('serial',''),maximum=80) }}
+        </div>
+    </fieldset>
+    <fieldset>
+        <legend>Autorización y contacto</legend>
+        <p>{{ notice }}</p>
+        {{ check('accept','Acepto el tratamiento para gestionar la atención.',request.form.get('accept') == '1',true) }}
+        {{ check('phone_ok','Autorizo el contacto por teléfono.',request.form.get('phone_ok') == '1') }}
+        {{ check('email_ok','Autorizo el contacto por correo electrónico.',request.form.get('email_ok') == '1') }}
+        {{ check('stats_ok','Deseo responder la encuesta opcional.',request.form.get('stats_ok') == '1') }}
+    </fieldset>
+    <button type="submit">Confirmar inscripción</button>
+</form>
+{% endblock %}

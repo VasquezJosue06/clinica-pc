@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% from "forms.html" import csrf, text, area, check, choices, events with context %}
+{% block title %}Ficha {{ order.folio }}{% endblock %}
+{% block body %}
+{% set steps = ['Inscripción por QR','Recepción','Verificación inicial','Checklist','Observaciones','Verificación posterior','Contacto','Prueba conjunta','Cierre'] %}
+<div class="page-head split">
+    <div><a href="{{ url_for('dashboard') }}">← Volver a las fichas</a><h1>{{ order.folio }}</h1><p class="lede">{{ order.kind }} · {{ order.brand }} {{ order.model }}</p></div>
+    <span class="status">{{ order.status }}</span>
+</div>
+<div class="workspace">
+    <aside class="panel">
+        <h2>Flujo de atención</h2>
+        <ol class="flow">
+            {% for step in steps %}
+            <li class="{{ 'complete' if loop.index <= order.stage else 'current' if loop.index == order.stage + 1 and not order.closed else '' }}"
+                {% if loop.index == order.stage + 1 and not order.closed %}aria-current="step"{% endif %}>
+                <span>{{ step }}</span>
+                {% if loop.index <= order.stage %}<small>Completo</small>{% elif loop.index == order.stage + 1 and not order.closed %}<small>En curso</small>{% endif %}
+            </li>
+            {% endfor %}
+        </ol>
+    </aside>
+    <div>
+        <section class="panel">
+            <h2>Ficha de atención</h2>
+            <dl class="facts">
+                <div><dt>Serie</dt><dd>{{ order.serial }}</dd></div>
+                <div><dt>Actividad</dt><dd>{{ order.activity }}</dd></div>
+                <div><dt>Accesorios</dt><dd>{{ order.accessories }}</dd></div>
+                <div><dt>Técnico</dt><dd>{{ order.technician_name }}</dd></div>
+                <div><dt>Diagnóstico inicial</dt><dd>{{ order.diagnosis }}</dd></div>
+                <div><dt>Trabajo a realizar</dt><dd>{{ order.work }}</dd></div>
+                {% if g.user.role in ['recepcion','supervisor','administrador'] %}
+                <div><dt>Propietario</dt><dd>{{ order.owner }}</dd></div>
+                <div><dt>RUT</dt><dd>•••-{{ order.rut.split('-')[-1] }}</dd></div>
+                {% endif %}
+                <div><dt>Autorización</dt><dd>{{ order.notice_version }} · {{ order.registered_at }} UTC</dd></div>
+                {% if order.final_state %}<div><dt>Estado final</dt><dd>{{ order.final_state }}</dd></div>{% endif %}
+                {% if order.cancel_reason %}<div><dt>Motivo de anulación</dt><dd>{{ order.cancel_reason }}</dd></div>{% endif %}
+            </dl>
+            {% if order.stage == 9 and g.user.role != 'auditor' %}
+            <a class="button secondary" href="{{ url_for('receipt', order_id=order.id) }}">Ver comprobante final</a>
+            {% endif %}
+        </section>
+        {% if order.initial_condition %}
+        <section class="panel">
+            <h2>Verificaciones</h2>
+            <dl class="facts">
+                <div><dt>Inicial</dt><dd>{{ order.initial_condition }} · {{ order.initial_details }}</dd></div>
+                <div><dt>Posterior</dt><dd>{% if order.final_condition %}{{ order.final_condition }} · {{ order.final_details }}{% else %}Pendiente{% endif %}</dd></div>
+            </dl>
+        </section>
+        {% endif %}
+        {% if order.contact and order.stage > 6 %}
+        <section class="panel">
+            <h2>Entrega</h2>
+            <dl class="facts">
+                <div><dt>Contacto</dt><dd>{{ order.contact }}</dd></div>
+                {% if order.joint_result %}<div><dt>Prueba conjunta</dt><dd>{{ order.joint_result }}</dd></div>{% endif %}
+                {% if order.pickup %}<div><dt>Retiro</dt><dd>{{ order.pickup }}{% if order.pickup_reference %} · {{ order.pickup_reference }}{% endif %}</dd></div>{% endif %}
+            </dl>
+        </section>
+        {% endif %}
+        {% if checked %}
+        <section class="panel"><h2>Pauta aplicada</h2><p>{{ order.year }} · Versión {{ order.version }}</p>
+            <ul>{% for item in items %}<li>{{ item }} · {{ checked[loop.index0] }}</li>{% endfor %}</ul>
+        </section>
+        {% endif %}
+        {% if not order.closed and g.user.role == 'tecnico' %}
+        <section class="panel task">
+            <h2>{{ steps[order.stage] }}</h2>
+            <form method="post" action="{{ url_for('update_order', order_id=order.id) }}" class="form-stack">
+                {{ csrf() }}
+                {% if order.stage in [2,5] %}
+                    <input type="hidden" name="action" value="{{ 'initial' if order.stage == 2 else 'final' }}">
+                    {{ choices('condition','Funcionamiento del equipo',conditions) }}
+                    {{ area('details','Detalle de la verificación') }}
+                    {% if order.stage == 2 %}{{ check('together','Verifiqué el equipo junto al propietario.',required=true) }}{% endif %}
+                {% elif order.stage == 3 %}
+                    <input type="hidden" name="action" value="checklist">
+                    <p>{{ order.activity }} · Pauta {{ order.year }} v{{ order.version }}</p>
+                    {% for item in items %}{{ choices('item' ~ loop.index0,item,['Realizado','No aplica','Pendiente']) }}{% endfor %}
+                {% elif order.stage == 4 %}
+                    <input type="hidden" name="action" value="notes_done">
+                    <p>Agregue las observaciones necesarias en la sección siguiente. Puede continuar si no hay hallazgos.</p>
+                {% elif order.stage == 6 %}
+                    <input type="hidden" name="action" value="contact">
+                    <p>Use solo un canal autorizado. Registre el resultado después de realizar el contacto.</p>
+                    {% if order.contact %}<p>Último registro: {{ order.contact }}</p>{% endif %}
+                    {% if order.phone_ok %}<p>Teléfono autorizado: <strong>{{ order.phone }}</strong></p>{% endif %}
+                    {% if order.email_ok %}<p>Correo autorizado: <strong>{{ order.email }}</strong></p>{% endif %}
+                    {% set channels = (['Teléfono'] if order.phone_ok else []) + (['Correo'] if order.email_ok else []) %}
+                    {{ choices('channel','Canal de aviso',channels) }}
+                    {{ choices('contact_result','Resultado',['Avisado','Sin respuesta']) }}
+                    {{ text('contact_detail','Registro de contacto',maximum=300) }}
+                {% elif order.stage == 7 %}
+                    <input type="hidden" name="action" value="joint">
+                    {{ area('joint_result','Resultado de la prueba conjunta') }}
+                    {{ choices('pickup','Quién retira',['Propietario','Tercero autorizado']) }}
+                    <details>
+                        <summary>Datos para retiro por tercero</summary>
+                        <label class="field">Canal de autorización<select name="third_channel"><option value="">Seleccione</option><option>Teléfono</option><option>WhatsApp</option></select></label>
+                        {{ text('pickup_reference','Referencia de autorización previa',maximum=300,required=false) }}
+                    </details>
+                {% elif order.stage == 8 %}
+                    <input type="hidden" name="action" value="close">
+                    {{ choices('final_state','Estado final del equipo',final_states) }}
+                    <p>Verifique el estado antes de confirmar. El cierre emite el comprobante final.</p>
+                {% endif %}
+                <button type="submit">{{ 'Cerrar atención' if order.stage == 8 else 'Guardar y continuar' }}</button>
+            </form>
+        </section>
+        {% endif %}
+        <section class="panel">
+            <h2>Observaciones</h2>
+            {% for note in notes %}
+            <article class="note">
+                <p>{{ note.body }}</p><small>{{ note.username }} · {{ note.created }} UTC</small>
+                {% if note.blocking %}
+                <p><strong>{{ 'Resuelta' if note.resolution else 'Bloquea el cierre' }}</strong>{% if note.resolution %} · {{ note.resolution }}{% endif %}</p>
+                {% if not note.resolution and not order.closed and g.user.role == 'tecnico' %}
+                <form method="post" action="{{ url_for('update_order', order_id=order.id) }}" class="row-form">
+                    {{ csrf() }}<input type="hidden" name="action" value="resolve"><input type="hidden" name="observation" value="{{ note.id }}">
+                    {{ text('resolution','Cómo se resolvió',maximum=600) }}<button type="submit">Registrar resolución</button>
+                </form>
+                {% endif %}
+                {% endif %}
+            </article>
+            {% else %}<p>Sin observaciones registradas.</p>{% endfor %}
+            {% if not order.closed and order.stage >= 3 and g.user.role == 'tecnico' %}
+            <form method="post" action="{{ url_for('update_order', order_id=order.id) }}" class="form-stack">
+                {{ csrf() }}<input type="hidden" name="action" value="note">
+                {{ area('note','Nueva observación',maximum=1200) }}
+                {{ check('blocking','Requiere resolución antes de cerrar.') }}
+                <button class="secondary" type="submit">Agregar observación</button>
+            </form>
+            {% endif %}
+        </section>
+        {% if not order.closed and g.user.role in ['supervisor','administrador'] %}
+        <details class="panel">
+            <summary>Supervisar ficha</summary>
+            <form method="post" action="{{ url_for('update_order', order_id=order.id) }}" class="row-form detail-form">
+                {{ csrf() }}<input type="hidden" name="action" value="assign">
+                <label class="field">Técnico responsable<select name="technician" required>
+                    {% for person in technicians %}<option value="{{ person.id }}"{% if person.id == order.technician %} selected{% endif %}>{{ person.username }}</option>{% endfor %}
+                </select></label>
+                <button type="submit">Reasignar</button>
+            </form>
+            <form method="post" action="{{ url_for('update_order', order_id=order.id) }}" class="row-form detail-form">
+                {{ csrf() }}<input type="hidden" name="action" value="cancel">
+                {{ text('reason','Motivo de anulación',maximum=600) }}
+                <button class="secondary" type="submit">Anular ficha</button>
+            </form>
+        </details>
+        {% endif %}
+        <section class="panel"><h2>Actividad de la ficha</h2>{{ events(events_log) }}</section>
+    </div>
+</div>
+{% endblock %}

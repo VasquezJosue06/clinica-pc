@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Clínica del PC{% endblock %} · TI3043</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<a class="skip" href="#contenido">Ir al contenido</a>
+<header class="header">
+    <div class="wrap bar">
+        <a class="brand" href="{{ url_for('home') }}">
+            <span class="brand-mark" aria-hidden="true">PC</span>
+            <span><strong>Clínica del PC</strong><small>Proyecto académico INACAP</small></span>
+        </a>
+        <nav aria-label="Navegación principal">
+            {% if g.user %}
+                <a href="{{ url_for('dashboard') }}">Fichas</a>
+                {% if g.user.role in ['recepcion','supervisor','administrador'] %}<a href="{{ url_for('receive') }}">Recepción</a>{% endif %}
+                {% if g.user.role in ['supervisor','administrador','auditor'] %}<a href="{{ url_for('history') }}">Historial</a>{% endif %}
+                {% if g.user.role in ['supervisor','administrador'] %}<a href="{{ url_for('settings') }}">Configuración</a>{% endif %}
+                {% if g.user.role in ['administrador','auditor'] %}<a href="{{ url_for('audit_view') }}">Auditoría</a>{% endif %}
+                <a href="{{ url_for('account') }}">Mi cuenta</a>
+                <form method="post" action="{{ url_for('logout') }}">
+                    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+                    <button class="quiet" type="submit">Salir</button>
+                </form>
+            {% else %}
+                <a href="{{ url_for('register') }}">Inscripción</a>
+                <a href="{{ url_for('login') }}">Acceso del equipo</a>
+            {% endif %}
+        </nav>
+    </div>
+</header>
+<main class="wrap main" id="contenido" tabindex="-1">
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+        <p class="message {{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
+    {% endfor %}
+    {% block body %}{% endblock %}
+</main>
+<footer class="footer"><div class="wrap">Clínica del PC · TI3043 Ingeniería de Software</div></footer>
+</body>
+</html>

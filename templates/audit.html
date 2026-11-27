@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% from "forms.html" import events as audit_table with context %}
+{% block title %}Auditoría{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Auditoría</h1><p class="lede">Últimos movimientos registrados con fecha, cuenta y rol.</p></div>
+<section class="panel"><h2>Bitácora del sistema</h2>{{ audit_table(events,true) }}</section>
+{% endblock %}

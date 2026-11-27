@@ -1,0 +1,60 @@
+{% macro csrf() -%}<input type="hidden" name="csrf" value="{{ session.csrf }}">{%- endmacro %}
+{% macro text(name, label, value='', type='text', maximum=200, required=true, autocomplete='off') -%}
+<label class="field">{{ label }}
+    <input type="{{ type }}" name="{{ name }}" value="{{ value }}" maxlength="{{ maximum }}"
+           autocomplete="{{ autocomplete }}"{% if required %} required{% endif %}>
+</label>
+{%- endmacro %}
+{% macro area(name, label, value='', maximum=700, required=true) -%}
+<label class="field">{{ label }}
+    <textarea name="{{ name }}" maxlength="{{ maximum }}" rows="3"{% if required %} required{% endif %}>{{ value }}</textarea>
+</label>
+{%- endmacro %}
+{% macro select(name,label,options,current='') -%}
+<label class="field">{{ label }}
+    <select name="{{ name }}" required>
+        <option value="">Seleccione una opción</option>
+        {% for value, description in options %}<option value="{{ value }}"{% if value == current %} selected{% endif %}>{{ description }}</option>{% endfor %}
+    </select>
+</label>
+{%- endmacro %}
+{% macro choices(name,label,options,current='') -%}
+<label class="field">{{ label }}
+    <select name="{{ name }}" required>
+        <option value="">Seleccione una opción</option>
+        {% for value in options %}<option{% if value == current %} selected{% endif %}>{{ value }}</option>{% endfor %}
+    </select>
+</label>
+{%- endmacro %}
+{% macro check(name,label,checked=false,required=false) -%}
+<label class="check"><input type="checkbox" name="{{ name }}" value="1"{% if checked %} checked{% endif %}{% if required %} required{% endif %}> {{ label }}</label>
+{%- endmacro %}
+{% macro order_list(orders) -%}
+{% if orders %}
+<div class="table-scroll" tabindex="0" role="region" aria-label="Listado de fichas">
+<table>
+    <thead><tr><th scope="col">Folio</th><th scope="col">Equipo</th><th scope="col">Estado</th><th scope="col">Ingreso (UTC)</th></tr></thead>
+    <tbody>
+    {% for item in orders %}
+    <tr>
+        <td><a href="{{ url_for('order_detail', order_id=item.id) }}">{{ item.folio }}</a></td>
+        <td>{{ item.kind }} · {{ item.brand }} {{ item.model }}</td>
+        <td><span class="status">{{ item.status }}</span></td>
+        <td>{{ item.created }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% else %}<p class="empty">No hay fichas para mostrar.</p>{% endif %}
+{%- endmacro %}
+{% macro events(rows, with_user=false) -%}
+<div class="table-scroll" tabindex="0" role="region" aria-label="Registro de actividad">
+<table>
+<thead><tr><th scope="col">Fecha y hora (UTC)</th><th scope="col">Rol</th>{% if with_user %}<th scope="col">Cuenta</th>{% endif %}<th scope="col">Acción</th></tr></thead>
+<tbody>{% for event in rows %}
+<tr><td>{{ event.created }}</td><td>{{ roles.get(event.role,event.role|capitalize) }}</td>{% if with_user %}<td>{{ event.username or '—' }}</td>{% endif %}<td>{{ event.action|replace('_',' ') }}{% if with_user %} · {{ event.entity }} {{ event.entity_id }}{% endif %}</td></tr>
+{% else %}<tr><td colspan="{{ 4 if with_user else 3 }}">Sin movimientos registrados.</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+{%- endmacro %}

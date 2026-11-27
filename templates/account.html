@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "forms.html" import csrf, text with context %}
+{% block title %}Mi cuenta{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Cambiar contraseña</h1><p class="lede">Cuenta {{ g.user.username }}. Use al menos 12 caracteres para la contraseña nueva.</p></div>
+<form class="panel form-stack compact" method="post">
+    {{ csrf() }}
+    {{ text('current','Contraseña actual',type='password',maximum=128,autocomplete='current-password') }}
+    {{ text('new','Contraseña nueva',type='password',maximum=128,autocomplete='new-password') }}
+    {{ text('confirm','Repita la contraseña nueva',type='password',maximum=128,autocomplete='new-password') }}
+    <button type="submit">Actualizar contraseña</button>
+</form>
+{% endblock %}

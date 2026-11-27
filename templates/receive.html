@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "forms.html" import csrf, text, area, select, choices with context %}
+{% block title %}Recepción{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Recepción de equipos</h1><p class="lede">Valide el RUT, seleccione la preinscripción y confirme los datos del equipo con el propietario.</p></div>
+<form class="panel row-form" method="post">
+    {{ csrf() }}
+    {{ text('rut','RUT del propietario',rut,maximum=16) }}
+    <button type="submit">Buscar inscripciones</button>
+</form>
+{% if candidates %}
+<h2>Equipos del propietario</h2>
+{% for item in candidates %}
+<details class="panel">
+    <summary>{{ item.kind }} · {{ item.brand }} {{ item.model }} <small>Serie {{ item.serial }} · PRE-{{ '%05d'|format(item.registration_id) }}</small></summary>
+    {% if item.open %}
+    <p>El equipo ya tiene una ficha abierta.</p>
+    {% else %}
+    <form method="post" class="form-stack detail-form">
+        {{ csrf() }}
+        <input type="hidden" name="action" value="admit">
+        <input type="hidden" name="registration" value="{{ item.registration_id }}">
+        <input type="hidden" name="rut" value="{{ rut }}">
+        <div class="grid">
+            {{ choices('kind','Tipo de equipo',types,item.kind) }}
+            {{ text('brand','Marca',item.brand,maximum=80) }}
+            {{ text('model','Modelo',item.model,maximum=80) }}
+            {{ text('serial','Serie',item.serial,maximum=80) }}
+            {{ choices('activity','Tipo de servicio',activities) }}
+            <label class="field">Asignar técnico
+                <select name="technician" required>
+                    <option value="">Seleccione un técnico</option>
+                    {% for technician in technicians %}<option value="{{ technician.id }}">{{ technician.username }}</option>{% endfor %}
+                </select>
+            </label>
+        </div>
+        {{ text('accessories','Accesorios (escriba «Ninguno» si no aplica)',maximum=300) }}
+        {{ area('diagnosis','Diagnóstico inicial') }}
+        {{ area('work','Trabajo a realizar') }}
+        <button type="submit">Admitir equipo y emitir ficha</button>
+    </form>
+    {% endif %}
+</details>
+{% endfor %}
+{% endif %}
+{% endblock %}

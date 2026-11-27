@@ -1,0 +1,810 @@
+"""Aplicación web para la jornada académica Clínica del PC."""
+
+import csv
+import hmac
+import io
+import json
+import os
+import re
+import secrets
+import sqlite3
+import tempfile
+import time
+from contextlib import contextmanager
+from datetime import datetime
+from functools import wraps
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import click
+from flask import Flask, abort, flash, g, redirect, render_template, request, session, url_for
+from werkzeug.security import check_password_hash, generate_password_hash
+
+ROLES = {
+    "recepcion": "Recepción", "tecnico": "Técnico", "supervisor": "Supervisor",
+    "administrador": "Administración", "auditor": "Auditoría",
+}
+ACTIVITIES = ("Mantención física", "Mantención lógica", "Formateo")
+DEVICE_TYPES = ("Notebook", "Computador de escritorio", "Otro")
+CONDITIONS = ("Funciona", "Funciona parcialmente", "No funciona")
+FINAL_STATES = ("Operativo", "Operativo con observaciones", "Sin reparación", "Derivado")
+NOTICE_VERSION = "piloto-1"
+NOTICE = ("Use datos ficticios. En esta demostración se registran los datos para gestionar "
+          "la recepción, el diagnóstico y la entrega. Usted puede elegir el canal de aviso. "
+          "La encuesta es opcional y conserva únicamente resultados agregados.")
+ZONE = ZoneInfo("America/Santiago")
+USERNAME = re.compile(r"[a-z0-9_.-]{3,32}", re.ASCII)
+RUT = re.compile(r"([0-9]{1,8}|[0-9]{1,2}(?:\.[0-9]{3}){1,2})-?([0-9Kk])", re.ASCII)
+DUMMY_PASSWORD = generate_password_hash(secrets.token_urlsafe(32))
+
+
+class InputError(ValueError):
+    pass
+
+
+def normal_rut(value):
+    match = RUT.fullmatch(value.strip())
+    if not match:
+        raise InputError("Ingrese un RUT con dígito verificador.")
+    body, digit = match.groups()
+    body = str(int(body.replace(".", "")))
+    checksum = 11 - sum(int(n) * (2 + i % 6) for i, n in enumerate(reversed(body))) % 11
+    expected = "0" if checksum == 11 else "K" if checksum == 10 else str(checksum)
+    if body == "0" or expected != digit.upper():
+        raise InputError("Revise el dígito verificador del RUT.")
+    return f"{body}-{expected}"
+
+
+def field(name, label, maximum=200, optional=False):
+    value = request.form.get(name, "").strip()
+    if (not optional and not value) or len(value) > maximum or "\0" in value:
+        raise InputError(f"Revise el campo «{label}» (máximo {maximum} caracteres).")
+    return value
+
+
+def choice(name, label, choices):
+    value = field(name, label)
+    if value not in choices:
+        raise InputError(f"Seleccione una opción válida para «{label}».")
+    return value
+
+
+def identifier(name):
+    value = field(name, name, 16)
+    if not value.isascii() or not value.isdecimal() or int(value) < 1:
+        raise InputError("Seleccione un registro válido.")
+    return int(value)
+
+
+def create_app(config=None):
+    app = Flask(__name__, instance_relative_config=True)
+    app.config.from_mapping(
+        DATABASE=str(Path(app.instance_path) / "clinica.sqlite3"),
+        SECRET_KEY=os.environ.get("CLINICA_SECRET_KEY"),
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=os.environ.get("CLINICA_HTTPS") == "1",
+        PERMANENT_SESSION_LIFETIME=1800,
+        MAX_CONTENT_LENGTH=96 * 1024,
+        MAX_FORM_MEMORY_SIZE=96 * 1024,
+        MAX_FORM_PARTS=100,
+        TRUSTED_HOSTS=["127.0.0.1", "localhost"],
+    )
+    if config:
+        app.config.update(config)
+    Path(app.instance_path).mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not app.config["SECRET_KEY"]:
+        # Explicit environment key takes precedence. The local file is ignored by Git.
+        key_path = Path(app.instance_path) / "session.key"
+        if not key_path.exists():
+            descriptor, temp = tempfile.mkstemp(prefix=".session-", dir=key_path.parent)
+            try:
+                with os.fdopen(descriptor, "w") as key_file:
+                    key_file.write(secrets.token_hex(32))
+                try:
+                    os.link(temp, key_path)
+                except FileExistsError:
+                    pass
+            finally:
+                os.unlink(temp)
+        app.config["SECRET_KEY"] = key_path.read_text().strip()
+        if not app.config["SECRET_KEY"]:
+            raise RuntimeError("No se pudo cargar la clave local de sesión.")
+
+    @app.teardown_appcontext
+    def close_db(_error):
+        if "db" in g:
+            g.db.close()
+
+    @app.before_request
+    def load_session():
+        if request.endpoint == "static":
+            return
+        if request.method == "POST":
+            stored = session.get("csrf", "")
+            received = request.form.get("csrf", "")
+            if not stored or not hmac.compare_digest(stored.encode(), received.encode()):
+                abort(400, "El formulario venció. Abra la página y vuelva a intentarlo.")
+        else:
+            session.setdefault("csrf", secrets.token_urlsafe(32))
+        g.user = None
+        if session.get("user"):
+            g.user = db().execute("SELECT * FROM users WHERE id=? AND active=1",
+                                  (session["user"],)).fetchone()
+            if g.user is None or session.get("credential") != credential_tag(g.user["password"]):
+                session.pop("user", None)
+                session.pop("credential", None)
+                g.user = None
+
+    @app.after_request
+    def headers(response):
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; "
+            "object-src 'none'"
+        )
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        if request.endpoint != "static":
+            response.headers["Cache-Control"] = "no-store"
+        if app.config["SESSION_COOKIE_SECURE"]:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        return response
+
+    @app.context_processor
+    def template_values():
+        return dict(roles=ROLES, activities=ACTIVITIES, types=DEVICE_TYPES, conditions=CONDITIONS,
+                    final_states=FINAL_STATES, notice=NOTICE)
+
+    @app.errorhandler(400)
+    @app.errorhandler(403)
+    @app.errorhandler(404)
+    @app.errorhandler(413)
+    @app.errorhandler(429)
+    @app.errorhandler(500)
+    def error_page(error):
+        messages = {
+            400: "Revise el formulario e inténtelo de nuevo.",
+            403: "Su cuenta no tiene acceso a esta operación.",
+            404: "La página o ficha solicitada no está disponible.",
+            413: "El formulario supera el tamaño permitido.",
+            429: "Se alcanzó el límite temporal. Intente nuevamente en unos minutos.",
+            500: "No se pudo completar la operación. Inténtelo nuevamente.",
+        }
+        return render_template("error.html", message=messages[error.code]), error.code
+
+    register_routes(app)
+    register_commands(app)
+    return app
+
+
+def db():
+    from flask import current_app
+    if "db" not in g:
+        g.db = sqlite3.connect(current_app.config["DATABASE"], isolation_level=None, timeout=8)
+        g.db.row_factory = sqlite3.Row
+        g.db.execute("PRAGMA foreign_keys = ON")
+    return g.db
+
+
+@contextmanager
+def transaction():
+    conn = db()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield conn
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+
+
+def access(*allowed):
+    def decorate(view):
+        @wraps(view)
+        def checked(*args, **kwargs):
+            if g.user is None:
+                return redirect(url_for("login"))
+            if allowed and g.user["role"] not in allowed:
+                abort(403)
+            return view(*args, **kwargs)
+        return checked
+    return decorate
+
+
+def audit(conn, action, entity, item):
+    actor = g.get("user")
+    conn.execute("INSERT INTO audit(actor_id,role,action,entity,entity_id) VALUES (?,?,?,?,?)",
+                 (actor["id"] if actor else None, actor["role"] if actor else "propietario",
+                  action, entity, item))
+
+
+def credential_tag(password_hash):
+    from flask import current_app
+    return hmac.digest(current_app.secret_key.encode(), password_hash.encode(), "sha256").hex()
+
+
+def throttle(namespace, limit, seconds=600):
+    from flask import current_app
+    address = request.remote_addr or "local"
+    key = hmac.digest(current_app.secret_key.encode(), address.encode(), "sha256").hex()
+    window = int(time.time()) // seconds
+    with transaction() as conn:
+        scope = f"{namespace}:{key}"
+        conn.execute("DELETE FROM limits WHERE window < ?", (window - 2,))
+        conn.execute("""INSERT INTO limits VALUES(?,?,1) ON CONFLICT(scope,window)
+                        DO UPDATE SET hits=hits+1""", (scope, window))
+        hits = conn.execute("SELECT hits FROM limits WHERE scope=? AND window=?",
+                            (scope, window)).fetchone()["hits"]
+    if hits > limit:
+        abort(429)
+
+
+def get_order(order_id, conn=None):
+    conn = db() if conn is None else conn
+    row = conn.execute("""
+        SELECT o.*, w.name AS owner, w.rut, r.phone_ok, r.email_ok, r.phone, r.email,
+               r.stats_ok, r.notice_version, r.created AS registered_at,
+               c.items, c.year, c.version, u.username AS technician_name
+        FROM orders o JOIN devices d ON d.id=o.device_id JOIN owners w ON w.id=d.owner_id
+        JOIN registrations r ON r.id=o.registration_id JOIN checklists c ON c.id=o.checklist_id
+        JOIN users u ON u.id=o.technician WHERE o.id=?
+    """, (order_id,)).fetchone()
+    if row is None:
+        abort(404)
+    if g.user["role"] == "tecnico" and row["technician"] != g.user["id"]:
+        abort(403)
+    return row
+
+
+def check_limits(conn):
+    values = dict(conn.execute("SELECT key,value FROM settings"))
+    cutoff = values["cutoff"]
+    if cutoff and datetime.now(ZONE) >= datetime.fromisoformat(cutoff).replace(tzinfo=ZONE):
+        raise InputError("La recepción está cerrada por horario.")
+    maximum = int(values["capacity"])
+    if maximum and conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0] >= maximum:
+        raise InputError("Se alcanzó el tope de recepción.")
+
+
+def register_routes(app):
+    @app.get("/")
+    def home():
+        return render_template("home.html")
+
+    @app.route("/inscripcion", methods=["GET", "POST"])
+    def register():
+        if request.method == "GET":
+            return render_template("register.html")
+        throttle("register", 60)
+        try:
+            rut = normal_rut(field("rut", "RUT", 16))
+            name = field("name", "Nombre", 100)
+            phone_ok, email_ok, stats_ok = (int(request.form.get(k) == "1")
+                                              for k in ("phone_ok", "email_ok", "stats_ok"))
+            if request.form.get("accept") != "1" or not (phone_ok or email_ok):
+                raise InputError("Acepte el aviso y seleccione al menos un canal de contacto.")
+            phone = field("phone", "Teléfono", 24, optional=not phone_ok) if phone_ok else ""
+            email = field("email", "Correo", 150, optional=not email_ok).lower() if email_ok else ""
+            if phone and not re.fullmatch(r"\+?[0-9][0-9 ()-]{6,22}", phone):
+                raise InputError("Revise el número de teléfono.")
+            if email and not re.fullmatch(r"[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+", email):
+                raise InputError("Revise el correo electrónico.")
+            kind = choice("kind", "Tipo", DEVICE_TYPES)
+            brand, model, serial = (field(k, label, 80) for k, label in
+                                    (("brand", "Marca"), ("model", "Modelo"), ("serial", "Serie")))
+            token = secrets.token_urlsafe(24)
+            with transaction() as conn:
+                conn.execute("INSERT OR IGNORE INTO owners(rut,name,phone,email) VALUES(?,?,?,?)",
+                             (rut, name, phone, email))
+                owner = conn.execute("SELECT id FROM owners WHERE rut=?", (rut,)).fetchone()["id"]
+                conn.execute("""INSERT OR IGNORE INTO devices(owner_id,kind,brand,model,serial)
+                                VALUES(?,?,?,?,?)""", (owner, kind, brand, model, serial))
+                device = conn.execute("SELECT id FROM devices WHERE owner_id=? AND serial=?",
+                                      (owner, serial)).fetchone()["id"]
+                item = conn.execute("""
+                    INSERT INTO registrations(token,device_id,phone,email,notice,notice_version,phone_ok,email_ok,stats_ok)
+                    VALUES(?,?,?,?,?,?,?,?,?)
+                """, (token, device, phone, email, NOTICE, NOTICE_VERSION,
+                      phone_ok, email_ok, stats_ok)).lastrowid
+                audit(conn, "preinscripcion", "inscripcion", item)
+        except InputError as exc:
+            flash(str(exc), "error")
+            return render_template("register.html"), 400
+        return redirect(url_for("registered", token=token), 303)
+
+    @app.get("/inscripcion/<token>/confirmacion")
+    def registered(token):
+        row = db().execute("SELECT id FROM registrations WHERE token=?", (token,)).fetchone()
+        if row is None:
+            abort(404)
+        return render_template("registered.html", reference=f"PRE-{row['id']:05d}",
+                               token=token)
+
+    @app.route("/acceso", methods=["GET", "POST"])
+    def login():
+        if request.method == "GET":
+            return render_template("login.html")
+        throttle("login", 20)
+        name = request.form.get("username", "").strip().lower()
+        password = request.form.get("password", "")
+        if len(password) > 128 or not USERNAME.fullmatch(name):
+            flash("Usuario o contraseña incorrectos.", "error")
+            return render_template("login.html"), 400
+        user = db().execute("SELECT * FROM users WHERE username=? AND active=1", (name,)).fetchone()
+        valid = check_password_hash(user["password"] if user else DUMMY_PASSWORD, password)
+        if not (user and valid):
+            flash("Usuario o contraseña incorrectos.", "error")
+            return render_template("login.html"), 400
+        session.clear()
+        session["user"] = user["id"]
+        session["credential"] = credential_tag(user["password"])
+        session["csrf"] = secrets.token_urlsafe(32)
+        session.permanent = True
+        g.user = user
+        with transaction() as conn:
+            audit(conn, "ingreso", "cuenta", user["id"])
+        return redirect(url_for("dashboard"), 303)
+
+    @app.route("/cuenta", methods=["GET", "POST"])
+    @access()
+    def account():
+        if request.method == "GET":
+            return render_template("account.html")
+        throttle("password", 15)
+        current = request.form.get("current", "")
+        new = request.form.get("new", "")
+        if (not 12 <= len(new) <= 128 or new != request.form.get("confirm")
+                or len(current) > 128 or not check_password_hash(g.user["password"], current)):
+            flash("Revise la contraseña actual. La nueva debe coincidir en ambos campos y tener de 12 a 128 caracteres.", "error")
+            return render_template("account.html"), 400
+        password_hash = generate_password_hash(new)
+        with transaction() as conn:
+            updated = conn.execute("UPDATE users SET password=? WHERE id=? AND password=?",
+                                   (password_hash, g.user["id"], g.user["password"])).rowcount
+            if not updated:
+                abort(403)
+            audit(conn, "cambiar_contrasena", "cuenta", g.user["id"])
+        session.clear()
+        flash("Contraseña actualizada. Ingrese con la nueva contraseña.", "success")
+        return redirect(url_for("login"), 303)
+
+    @app.post("/salir")
+    @access()
+    def logout():
+        session.clear()
+        return redirect(url_for("home"), 303)
+
+    @app.get("/panel")
+    @access()
+    def dashboard():
+        user = g.user
+        query = """SELECT id,folio,kind,brand,model,stage,status,created
+                   FROM orders"""
+        params = ()
+        if user["role"] == "tecnico":
+            query += " WHERE technician=?"
+            params = (user["id"],)
+        rows = db().execute(query + " ORDER BY closed IS NULL DESC,id DESC LIMIT 100", params).fetchall()
+        return render_template("dashboard.html", orders=rows)
+
+    @app.route("/recepcion", methods=["GET", "POST"])
+    @access("recepcion", "supervisor", "administrador")
+    def receive():
+        candidates, rut = [], ""
+        if request.method == "POST":
+            try:
+                rut = normal_rut(field("rut", "RUT", 16))
+                if request.form.get("action") == "admit":
+                    return admit_order(rut)
+                candidates = db().execute("""
+                    SELECT d.*, w.name, r.id AS registration_id, r.created,
+                           EXISTS(SELECT 1 FROM orders o WHERE o.device_id=d.id AND o.closed IS NULL) AS open
+                    FROM devices d JOIN owners w ON w.id=d.owner_id JOIN registrations r ON r.device_id=d.id
+                    WHERE w.rut=? AND r.consumed=0 AND r.id=(
+                        SELECT MAX(p.id) FROM registrations p
+                        WHERE p.device_id=d.id AND p.consumed=0
+                    )
+                    ORDER BY r.id DESC LIMIT 50
+                """, (rut,)).fetchall()
+                if not candidates:
+                    flash("No hay preinscripciones pendientes para ese RUT.", "error")
+            except InputError as exc:
+                flash(str(exc), "error")
+        technicians = db().execute("SELECT id,username FROM users WHERE role='tecnico' AND active=1 ORDER BY username")
+        return render_template("receive.html", candidates=candidates, rut=rut, technicians=technicians.fetchall())
+
+    @app.get("/fichas/<int:order_id>")
+    @access()
+    def order_detail(order_id):
+        order = get_order(order_id)
+        notes = db().execute("""SELECT n.*, u.username FROM observations n JOIN users u ON n.author_id=u.id
+                              WHERE n.order_id=? ORDER BY n.id""", (order_id,)).fetchall()
+        events = db().execute("SELECT * FROM audit WHERE entity='ficha' AND entity_id=? ORDER BY id", (order_id,)).fetchall()
+        technicians = db().execute("SELECT id,username FROM users WHERE role='tecnico' AND active=1 ORDER BY username").fetchall()
+        return render_template("order.html", order=order, notes=notes, events_log=events,
+                               items=json.loads(order["items"]), technicians=technicians,
+                               checked=json.loads(order["checklist_result"] or "[]"))
+
+    @app.post("/fichas/<int:order_id>/acciones")
+    @access("tecnico", "supervisor", "administrador")
+    def update_order(order_id):
+        try:
+            with transaction() as conn:
+                order = get_order(order_id, conn)
+                if order["closed"]:
+                    raise InputError("La ficha ya está cerrada.")
+                action = field("action", "Acción", 24)
+                if action in ("assign", "cancel"):
+                    if g.user["role"] not in ("supervisor", "administrador"):
+                        abort(403)
+                    if action == "assign":
+                        technician = technician_id(conn)
+                        conn.execute("UPDATE orders SET technician=? WHERE id=?", (technician, order_id))
+                    else:
+                        reason = field("reason", "Motivo", 600)
+                        conn.execute("""UPDATE orders SET status='Anulada', cancel_reason=?,
+                                        closed=CURRENT_TIMESTAMP WHERE id=?""", (reason, order_id))
+                else:
+                    if g.user["role"] != "tecnico":
+                        abort(403)
+                    advance(conn, order, action)
+                audit(conn, action, "ficha", order_id)
+            flash("Se guardó el cambio.", "success")
+        except InputError as exc:
+            flash(str(exc), "error")
+        return redirect(url_for("order_detail", order_id=order_id), 303)
+
+    @app.get("/fichas/<int:order_id>/comprobante")
+    @access("recepcion", "tecnico", "supervisor", "administrador")
+    def receipt(order_id):
+        order = get_order(order_id)
+        if order["stage"] != 9:
+            abort(404)
+        return render_template("receipt.html", order=order)
+
+    @app.route("/encuesta/<token>", methods=["GET", "POST"])
+    def survey(token):
+        row = db().execute("SELECT id FROM orders WHERE survey_token=? AND stage=9", (token,)).fetchone()
+        if row is None:
+            abort(404)
+        if request.method == "GET":
+            return render_template("survey.html")
+        try:
+            score = int(choice("score", "Satisfacción", tuple(str(i) for i in range(1, 8))))
+        except InputError as exc:
+            flash(str(exc), "error")
+            return render_template("survey.html"), 400
+        with transaction() as conn:
+            changed = conn.execute("UPDATE orders SET survey_token=NULL WHERE id=? AND survey_token=?",
+                                   (row["id"], token)).rowcount
+            if not changed:
+                abort(404)
+            conn.execute("""INSERT INTO surveys VALUES(?,1) ON CONFLICT(score)
+                            DO UPDATE SET votes=votes+1""", (score,))
+        return redirect(url_for("survey_done"), 303)
+
+    @app.get("/encuesta/confirmacion")
+    def survey_done():
+        return render_template("survey_done.html")
+
+    @app.route("/historial", methods=["GET", "POST"])
+    @access("supervisor", "administrador", "auditor")
+    def history():
+        rows = []
+        if request.method == "POST":
+            try:
+                serial = field("serial", "Serie", 80)
+                rows = db().execute("""SELECT id,folio,kind,brand,model,status,created FROM orders
+                                       WHERE serial=? COLLATE NOCASE ORDER BY id DESC LIMIT 100""",
+                                    (serial,)).fetchall()
+                if not rows:
+                    flash("No hay fichas con ese número de serie.", "error")
+                with transaction() as conn:
+                    audit(conn, "consulta_serie", "historial", 0)
+            except InputError as exc:
+                flash(str(exc), "error")
+        return render_template("history.html", orders=rows)
+
+    @app.get("/auditoria")
+    @access("administrador", "auditor")
+    def audit_view():
+        events = db().execute("""SELECT a.*, u.username FROM audit a LEFT JOIN users u ON a.actor_id=u.id
+                                ORDER BY a.id DESC LIMIT 200""").fetchall()
+        return render_template("audit.html", events=events)
+
+    @app.route("/configuracion", methods=["GET", "POST"])
+    @access("supervisor", "administrador")
+    def settings():
+        if request.method == "POST":
+            try:
+                update_settings()
+                flash("Configuración guardada.", "success")
+            except (InputError, sqlite3.IntegrityError) as exc:
+                flash(str(exc) if isinstance(exc, InputError) else "Existe un registro con ese identificador.", "error")
+            return redirect(url_for("settings"), 303)
+        return render_template("settings.html",
+                               limits=dict(db().execute("SELECT key,value FROM settings")),
+                               checklists=db().execute("SELECT * FROM checklists ORDER BY year DESC,id DESC").fetchall(),
+                               users=db().execute("SELECT id,username,role,active FROM users ORDER BY username").fetchall()
+                               if g.user["role"] == "administrador" else [],
+                               surveys=db().execute("SELECT score,votes FROM surveys ORDER BY score").fetchall())
+
+
+def technician_id(conn):
+    person = identifier("technician")
+    if conn.execute("SELECT 1 FROM users WHERE id=? AND role='tecnico' AND active=1", (person,)).fetchone() is None:
+        raise InputError("Seleccione un técnico activo.")
+    return person
+
+
+def admit_order(rut):
+    registration = identifier("registration")
+    activity = choice("activity", "Actividad", ACTIVITIES)
+    kind = choice("kind", "Tipo", DEVICE_TYPES)
+    brand, model, serial = (field(k, label, 80) for k, label in
+                            (("brand", "Marca"), ("model", "Modelo"), ("serial", "Serie")))
+    accessories = field("accessories", "Accesorios", 300)
+    diagnosis = field("diagnosis", "Diagnóstico inicial", 700)
+    work = field("work", "Trabajo a realizar", 700)
+    try:
+        with transaction() as conn:
+            entry = conn.execute("""
+                SELECT r.*,w.rut FROM registrations r JOIN devices d ON d.id=r.device_id
+                JOIN owners w ON w.id=d.owner_id WHERE r.id=? AND w.rut=?
+            """, (registration, rut)).fetchone()
+            if entry is None:
+                raise InputError("La preinscripción no corresponde al RUT seleccionado.")
+            existing = conn.execute("SELECT id FROM orders WHERE registration_id=?", (registration,)).fetchone()
+            if existing:
+                return redirect(url_for("order_detail", order_id=existing["id"]), 303)
+            if entry["consumed"]:
+                raise InputError("Esta preinscripción ya no está disponible. Busque nuevamente el equipo.")
+            check_limits(conn)
+            technician = technician_id(conn)
+            checklist = conn.execute("""SELECT id FROM checklists WHERE activity=? AND year<=?
+                                      ORDER BY year DESC,version DESC LIMIT 1""",
+                                     (activity, datetime.now(ZONE).year)).fetchone()
+            if checklist is None:
+                raise InputError("Configure la pauta de esta actividad antes de admitir el equipo.")
+            conn.execute("UPDATE devices SET kind=?,brand=?,model=?,serial=? WHERE id=?",
+                         (kind, brand, model, serial, entry["device_id"]))
+            folio = "PC-" + secrets.token_hex(5).upper()
+            item = conn.execute("""
+                INSERT INTO orders(folio,registration_id,device_id,technician,checklist_id,activity,
+                                   kind,brand,model,serial,accessories,diagnosis,work)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """, (folio, registration, entry["device_id"], technician, checklist["id"], activity,
+                  kind, brand, model, serial, accessories, diagnosis, work)).lastrowid
+            conn.execute("UPDATE registrations SET consumed=1 WHERE device_id=?", (entry["device_id"],))
+            audit(conn, "recepcion", "ficha", item)
+    except sqlite3.IntegrityError as exc:
+        raise InputError("Ya existe una ficha abierta para el equipo o la serie pertenece a otro equipo del propietario.") from exc
+    return redirect(url_for("order_detail", order_id=item), 303)
+
+
+def advance(conn, order, action):
+    order_id, stage = order["id"], order["stage"]
+    stages = {"initial": 2, "checklist": 3, "notes_done": 4, "final": 5,
+              "contact": 6, "joint": 7, "close": 8}
+    if action == "note":
+        if not 3 <= stage <= 8:
+            raise InputError("Complete la verificación inicial primero.")
+        conn.execute("INSERT INTO observations(order_id,author_id,body,blocking) VALUES(?,?,?,?)",
+                     (order_id, g.user["id"], field("note", "Observación", 1200),
+                      int(request.form.get("blocking") == "1")))
+        return
+    if action == "resolve":
+        changed = conn.execute("""
+            UPDATE observations SET resolution=?,resolved_by=?,resolved_at=CURRENT_TIMESTAMP
+            WHERE id=? AND order_id=? AND blocking=1 AND resolution IS NULL
+        """, (field("resolution", "Resolución", 600), g.user["id"], identifier("observation"), order_id)).rowcount
+        if not changed:
+            raise InputError("La observación ya fue resuelta o no corresponde a esta ficha.")
+        return
+    if stages.get(action) != stage:
+        raise InputError("El paso ya fue registrado o todavía no está disponible.")
+    if action in ("initial", "final"):
+        condition = choice("condition", "Funcionamiento", CONDITIONS)
+        detail = field("details", "Detalle", 700)
+        if action == "initial":
+            if request.form.get("together") != "1":
+                raise InputError("Confirme que se verificó el equipo con el propietario.")
+            conn.execute("UPDATE orders SET initial_condition=?,initial_details=? WHERE id=?",
+                         (condition, detail, order_id))
+        else:
+            conn.execute("UPDATE orders SET final_condition=?,final_details=? WHERE id=?",
+                         (condition, detail, order_id))
+    elif action == "checklist":
+        results = [choice(f"item{i}", "Resultado de pauta", ("Realizado", "No aplica", "Pendiente"))
+                   for i, _ in enumerate(json.loads(order["items"]))]
+        if "Pendiente" in results:
+            raise InputError("Resuelva los ítems pendientes antes de completar la pauta.")
+        conn.execute("UPDATE orders SET checklist_result=? WHERE id=?", (json.dumps(results), order_id))
+    elif action == "contact":
+        channel = choice("channel", "Canal", ("Teléfono", "Correo"))
+        if (channel == "Teléfono" and not order["phone_ok"]) or (channel == "Correo" and not order["email_ok"]):
+            raise InputError("Use un canal autorizado en la inscripción.")
+        contact = choice("contact_result", "Resultado", ("Avisado", "Sin respuesta"))
+        reference = field("contact_detail", "Registro de contacto", 300)
+        conn.execute("UPDATE orders SET contact=? WHERE id=?", (f"{channel} · {contact} · {reference}", order_id))
+        if contact == "Sin respuesta":
+            return
+        conn.execute("UPDATE orders SET status='Listo' WHERE id=?", (order_id,))
+    elif action == "joint":
+        pickup = choice("pickup", "Retiro", ("Propietario", "Tercero autorizado"))
+        reference = ""
+        if pickup == "Tercero autorizado":
+            channel = choice("third_channel", "Canal de autorización", ("Teléfono", "WhatsApp"))
+            if not order["phone_ok"]:
+                raise InputError("La autorización de tercero requiere registrar un canal telefónico permitido.")
+            reference = f"{channel} · {field('pickup_reference', 'Referencia de autorización', 300)}"
+        result = field("joint_result", "Resultado de la prueba", 700)
+        conn.execute("UPDATE orders SET joint_result=?,pickup=?,pickup_reference=? WHERE id=?",
+                     (result, pickup, reference, order_id))
+    elif action == "close":
+        blocked = conn.execute("""SELECT 1 FROM observations WHERE order_id=? AND blocking=1
+                                  AND resolution IS NULL""", (order_id,)).fetchone()
+        if blocked:
+            raise InputError("Resuelva las observaciones que bloquean el cierre.")
+        final_state = choice("final_state", "Estado final", FINAL_STATES)
+        token = secrets.token_urlsafe(24) if order["stats_ok"] else None
+        conn.execute("""UPDATE orders SET final_state=?,status='Cerrada',survey_token=?,
+                        closed=CURRENT_TIMESTAMP WHERE id=?""", (final_state, token, order_id))
+    conn.execute("UPDATE orders SET stage=stage+1 WHERE id=?", (order_id,))
+
+
+def validate_account(username, password, role):
+    if not USERNAME.fullmatch(username) or not 12 <= len(password) <= 128 or role not in ROLES:
+        raise InputError("Use un usuario de 3 a 32 caracteres y una contraseña de 12 a 128 caracteres.")
+
+
+def update_settings():
+    action = field("action", "Acción", 24)
+    if action == "account":
+        if g.user["role"] != "administrador":
+            abort(403)
+        username = field("username", "Usuario", 32).lower()
+        password = request.form.get("password", "")
+        role = choice("role", "Rol", ROLES)
+        validate_account(username, password, role)
+        password_hash = generate_password_hash(password)
+        with transaction() as conn:
+            item = conn.execute("INSERT INTO users(username,password,role) VALUES(?,?,?)",
+                                (username, password_hash, role)).lastrowid
+            audit(conn, "crear_cuenta", "cuenta", item)
+        return
+    if action == "checklist":
+        activity = choice("activity", "Actividad", ACTIVITIES)
+        year = identifier("year")
+        if not 2020 <= year <= 2100:
+            raise InputError("Ingrese un año entre 2020 y 2100.")
+        lines = [line.strip() for line in field("items", "Ítems", 1800).splitlines() if line.strip()]
+        if not 1 <= len(lines) <= 24 or any(len(line) > 140 for line in lines):
+            raise InputError("Ingrese entre 1 y 24 ítems de hasta 140 caracteres, uno por línea.")
+        with transaction() as conn:
+            version = conn.execute("""SELECT COALESCE(MAX(version),0)+1 FROM checklists
+                                      WHERE activity=? AND year=?""", (activity, year)).fetchone()[0]
+            item = conn.execute("INSERT INTO checklists(activity,year,version,items) VALUES(?,?,?,?)",
+                                (activity, year, version, json.dumps(lines, ensure_ascii=False))).lastrowid
+            audit(conn, "publicar_pauta", "pauta", item)
+        return
+    if action == "limit":
+        cutoff = field("cutoff", "Horario de cierre", 24, optional=True)
+        capacity = field("capacity", "Tope de recepción", 5)
+        if not capacity.isascii() or not capacity.isdigit():
+            raise InputError("Ingrese un tope de recepción numérico.")
+        if cutoff:
+            try:
+                cutoff = datetime.strptime(cutoff, "%Y-%m-%dT%H:%M").isoformat(timespec="minutes")
+            except ValueError as exc:
+                raise InputError("Ingrese una fecha y hora válidas.") from exc
+        with transaction() as conn:
+            conn.executemany("UPDATE settings SET value=? WHERE key=?", ((cutoff, "cutoff"), (capacity, "capacity")))
+            audit(conn, "limite_recepcion", "configuracion", 0)
+        return
+    if action == "deactivate":
+        if g.user["role"] != "administrador":
+            abort(403)
+        user_id = identifier("user")
+        if user_id == g.user["id"]:
+            raise InputError("No puede desactivar la cuenta que está usando.")
+        with transaction() as conn:
+            if conn.execute("""SELECT 1 FROM orders WHERE technician=? AND closed IS NULL""",
+                            (user_id,)).fetchone():
+                raise InputError("Reasigne las fichas abiertas antes de desactivar la cuenta.")
+            if not conn.execute("UPDATE users SET active=0 WHERE id=? AND active=1", (user_id,)).rowcount:
+                raise InputError("La cuenta ya está inactiva.")
+            audit(conn, "desactivar_cuenta", "cuenta", user_id)
+        return
+    raise InputError("Acción desconocida.")
+
+
+def register_commands(app):
+    @app.cli.command("init-db")
+    def init_db():
+        """Crea la base y las pautas iniciales sin borrar registros."""
+        conn = db()
+        conn.executescript(Path(__file__).with_name("schema.sql").read_text())
+        conn.execute("PRAGMA journal_mode=WAL")
+        os.chmod(app.config["DATABASE"], 0o600)
+        defaults = [
+            ("Inspeccionar carcasa y puertos", "Limpiar superficies", "Verificar ventilación"),
+            ("Revisar almacenamiento", "Revisar programas de inicio", "Verificar funcionamiento"),
+            ("Confirmar autorización", "Verificar que existe respaldo acordado", "Comprobar arranque"),
+        ]
+        with transaction() as conn:
+            for activity, items in zip(ACTIVITIES, defaults):
+                conn.execute("INSERT OR IGNORE INTO checklists(activity,year,version,items) VALUES(?,?,1,?)",
+                             (activity, datetime.now(ZONE).year, json.dumps(items, ensure_ascii=False)))
+        click.echo("Base de datos lista.")
+
+    @app.cli.command("add-user")
+    @click.argument("username")
+    @click.argument("role", type=click.Choice(list(ROLES)))
+    @click.password_option()
+    def add_user(username, role, password):
+        """Crea una cuenta individual mediante entrada oculta."""
+        username = username.lower()
+        try:
+            validate_account(username, password, role)
+            with transaction() as conn:
+                item = conn.execute("INSERT INTO users(username,password,role) VALUES(?,?,?)",
+                                    (username, generate_password_hash(password), role)).lastrowid
+                conn.execute("INSERT INTO audit(role,action,entity,entity_id) VALUES(?,?,?,?)",
+                             ("operacion", "crear_cuenta", "cuenta", item))
+        except (InputError, sqlite3.IntegrityError) as exc:
+            raise click.ClickException(str(exc) if isinstance(exc, InputError) else "El usuario ya existe.") from exc
+        click.echo("Cuenta creada.")
+
+    @app.cli.command("import-users")
+    @click.argument("file", type=click.File("r", encoding="utf-8-sig"))
+    def import_users(file):
+        """Importa usuarios en una transacción y entrega claves temporales por consola."""
+        content = file.read(32769)
+        if len(content) > 32768:
+            raise click.ClickException("El CSV supera el tamaño permitido.")
+        reader = csv.DictReader(io.StringIO(content))
+        if reader.fieldnames != ["username", "role"]:
+            raise click.ClickException("Formato CSV requerido: username,role")
+        rows = list(reader)
+        if not 1 <= len(rows) <= 100:
+            raise click.ClickException("Incluya entre 1 y 100 cuentas.")
+        credentials = []
+        try:
+            for row in rows:
+                username = (row.get("username") or "").strip().lower()
+                role = (row.get("role") or "").strip()
+                password = secrets.token_urlsafe(18)
+                validate_account(username, password, role)
+                credentials.append((username, role, password, generate_password_hash(password)))
+            with transaction() as conn:
+                for username, role, _, password_hash in credentials:
+                    item = conn.execute("INSERT INTO users(username,password,role) VALUES(?,?,?)",
+                                        (username, password_hash, role)).lastrowid
+                    conn.execute("INSERT INTO audit(role,action,entity,entity_id) VALUES(?,?,?,?)",
+                                 ("operacion", "importar_cuenta", "cuenta", item))
+        except (InputError, sqlite3.IntegrityError) as exc:
+            raise click.ClickException("Revise usuarios y roles. La carga completa fue cancelada.") from exc
+        click.echo("Cuentas de jornada. Entregue cada clave individualmente y manténgala fuera de Git.")
+        for username, _, password, _ in credentials:
+            click.echo(f"{username}: {password}")
+
+    @app.cli.command("backup")
+    @click.argument("output", type=click.Path(path_type=Path))
+    def backup(output):
+        """Genera una copia consistente, sin sobrescribir respaldos previos."""
+        output = output.resolve()
+        if output.exists() or output == Path(app.config["DATABASE"]).resolve():
+            raise click.ClickException("Elija una ruta de respaldo nueva.")
+        output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        descriptor, temp = tempfile.mkstemp(prefix=".backup-", dir=output.parent)
+        os.close(descriptor)
+        try:
+            with sqlite3.connect(temp) as target:
+                db().backup(target)
+                if target.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                    raise click.ClickException("La copia no supera la comprobación de integridad.")
+            os.link(temp, output)
+        finally:
+            os.unlink(temp)
+        click.echo(f"Respaldo consistente: {output}")

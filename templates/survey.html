@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% from "forms.html" import csrf, choices with context %}
+{% block title %}Encuesta{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Encuesta de satisfacción</h1><p class="lede">Evalúe la atención de 1 (muy insatisfecho) a 7 (muy satisfecho). La respuesta se suma al total sin guardar su identidad.</p></div>
+<form class="panel form-stack compact" method="post">
+    {{ csrf() }}{{ choices('score','Satisfacción',['1','2','3','4','5','6','7']) }}
+    <button type="submit">Enviar respuesta</button>
+</form>
+{% endblock %}

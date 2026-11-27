@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "forms.html" import csrf, text, area, choices, select with context %}
+{% block title %}Configuración{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Configuración de jornada</h1><p class="lede">Gestione el tope de admisión, las pautas técnicas y los accesos.</p></div>
+<div class="grid">
+    <section class="panel">
+        <h2>Límite de recepción</h2>
+        <form method="post" class="form-stack">
+            {{ csrf() }}<input type="hidden" name="action" value="limit">
+            {{ text('cutoff','Cierre en hora de Santiago',limits.cutoff,type='datetime-local',required=false) }}
+            {{ text('capacity','Tope de fichas (0 para sin límite)',limits.capacity,type='number',maximum=5) }}
+            <button type="submit">Guardar límite</button>
+        </form>
+    </section>
+    <section class="panel">
+        <h2>Publicar pauta técnica</h2>
+        <form method="post" class="form-stack">
+            {{ csrf() }}<input type="hidden" name="action" value="checklist">
+            {{ choices('activity','Tipo de servicio',activities) }}
+            {{ text('year','Año',type='number',maximum=4) }}
+            {{ area('items','Ítems (uno por línea)',maximum=1800) }}
+            <button type="submit">Publicar nueva versión</button>
+        </form>
+    </section>
+</div>
+<section class="panel">
+    <h2>Pautas publicadas</h2>
+    <ul>{% for checklist in checklists %}<li>{{ checklist.activity }} · {{ checklist.year }} · Versión {{ checklist.version }}</li>{% endfor %}</ul>
+</section>
+{% if g.user.role == 'administrador' %}
+<div class="grid">
+    <section class="panel">
+        <h2>Crear cuenta individual</h2>
+        <form method="post" class="form-stack">
+            {{ csrf() }}<input type="hidden" name="action" value="account">
+            {{ text('username','Usuario',maximum=32) }}
+            {{ text('password','Contraseña inicial (mínimo 12 caracteres)',type='password',maximum=128,autocomplete='new-password') }}
+            {{ select('role','Rol',roles.items()) }}
+            <button type="submit">Crear cuenta</button>
+        </form>
+    </section>
+    <section class="panel">
+        <h2>Cuentas de la jornada</h2>
+        {% for user in users %}
+        <div class="account"><span><strong>{{ user.username }}</strong><br>{{ roles[user.role] }} · {{ 'Activa' if user.active else 'Inactiva' }}</span>
+        {% if user.active and user.id != g.user.id %}
+        <form method="post">{{ csrf() }}<input type="hidden" name="action" value="deactivate"><input type="hidden" name="user" value="{{ user.id }}"><button class="secondary" type="submit">Desactivar</button></form>
+        {% endif %}</div>
+        {% endfor %}
+    </section>
+</div>
+{% endif %}
+<section class="panel"><h2>Encuesta agregada</h2>
+{% if surveys %}<ul>{% for result in surveys %}<li>Puntuación {{ result.score }} · {{ result.votes }} respuestas</li>{% endfor %}</ul>
+{% else %}<p>Sin respuestas.</p>{% endif %}
+</section>
+{% endblock %}

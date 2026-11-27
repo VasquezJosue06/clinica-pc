@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "forms.html" import order_list with context %}
+{% block title %}Fichas de atención{% endblock %}
+{% block body %}
+<div class="page-head split">
+    <div><p class="eyebrow">{{ roles[g.user.role] }}</p><h1>Fichas de atención</h1><p class="lede">Sesión de {{ g.user.username }}.</p></div>
+    {% if g.user.role in ['recepcion','supervisor','administrador'] %}
+    <a class="button" href="{{ url_for('receive') }}">Recibir equipo</a>
+    {% endif %}
+</div>
+<section class="panel"><h2>Atenciones recientes</h2>{{ order_list(orders) }}</section>
+{% endblock %}

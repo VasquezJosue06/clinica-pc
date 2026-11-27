@@ -1,0 +1,8 @@
+test_complete_journey_roles_audit_and_survey (test_workflow.WorkflowTest.test_complete_journey_roles_audit_and_survey) ... ok
+test_operations_checklist_limit_reassignment_and_backup (test_workflow.WorkflowTest.test_operations_checklist_limit_reassignment_and_backup) ... ok
+test_rut_validation_and_public_headers (test_workflow.WorkflowTest.test_rut_validation_and_public_headers) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 3.778s
+
+OK
