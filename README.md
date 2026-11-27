@@ -88,16 +88,22 @@ Abra **Acceso del equipo** en la instancia local preparada para la demostración
 | Administración | `administracion.demo` | `DemoAdmin123` |
 | Recepción | `recepcion.demo` | `DemoRecepcion123` |
 | Técnico | `tecnico.demo` | `DemoTecnico123` |
+| Técnico | `tecnico2.demo` | `DemoTecnico124` |
+| Técnico | `tecnico3.demo` | `DemoTecnico125` |
+| Técnico | `tecnico4.demo` | `DemoTecnico126` |
+| Técnico | `tecnico5.demo` | `DemoTecnico127` |
 | Supervisión | `supervisor.demo` | `DemoSupervisor123` |
 | Auditoría | `auditor.demo` | `DemoAuditor123` |
 
 Por defecto, `seed-demo` conserva las contraseñas existentes y crea las cuentas que faltan. Si la base ya fue preparada con `seed-demo`, ejecute `flask --app app seed-demo --reset-passwords` en el entorno virtual para aplicar las claves de la tabla sin reiniciar las fichas. Las bases preparadas con este comando aceptan inicio de sesión desde el mismo equipo. Use estas claves únicamente para prácticas con datos ficticios.
 
-### Diez equipos de demostración ya recibidos
+### Quince equipos de demostración ya recibidos
 
-El mismo comando `seed-demo` carga **diez recepciones ficticias**, con folios `PC-DEMO-01` a `PC-DEMO-10`. Incluye equipos con distintas fallas, solicitudes de mantención y un equipo sin serie que no enciende. Son fichas ya admitidas y asignadas a `tecnico.demo`. Ingrese con esa cuenta, abra **Fichas** y elija un folio para comenzar la verificación inicial.
+El comando `seed-demo` carga **quince recepciones ficticias**, con folios `PC-DEMO-01` a `PC-DEMO-15`. Incluye equipos Lenovo, HP, Acer, Dell, ASUS y Samsung, además de un equipo sin identificar que no enciende. En una base nueva se asignan tres fichas a cada técnico. Los folios `PC-DEMO-01`, `PC-DEMO-11` y `PC-DEMO-13` corresponden al mismo propietario, y los folios `PC-DEMO-02` y `PC-DEMO-12` comparten otro RUT.
 
 Puede repetir el comando. Las fichas existentes conservan su folio, estado, observaciones y asignación. Para probar también la inscripción y la recepción manual, use el recorrido siguiente con un equipo distinto.
+
+En Linux, ejecute `.venv/bin/python -m flask --app app seed-demo` para ampliar una base de demostración existente. Ingrese con cualquiera de las cuentas técnicas y abra **Fichas** para ver los equipos que tiene asignados.
 
 ### Propietario e inscripción
 

@@ -900,17 +900,24 @@ def update_settings():
     raise InputError("Acción desconocida.")
 
 
+DEMO_TECHNICIANS = ("tecnico.demo", "tecnico2.demo", "tecnico3.demo", "tecnico4.demo", "tecnico5.demo")
+DEMO_SHARED_OWNERS = {11: 1, 12: 2, 13: 1}
 DEMO_DEVICES = (
-    ("Notebook", "Aula", "Portátil 14", "Enciende", "Arranque lento", "Mantención lógica", "Cargador"),
-    ("Computador de escritorio", "Taller", "Torre S", "No enciende", "Sin respuesta al botón", "Mantención física", "Cable de poder"),
-    ("Notebook", "Aula", "Portátil 15", "Enciende", "Ventilador ruidoso", "Mantención física", "Cargador"),
-    ("Computador de escritorio", "Taller", "Mini PC", "Enciende", "Solicita reinstalación", "Formateo", "Adaptador"),
-    ("Notebook", "Campus", "Convertible", "Enciende", "Pantalla sin imagen", "Mantención física", "Ninguno"),
-    ("Notebook", "Campus", "Estudio 13", "Enciende", "Sistema se congela", "Mantención lógica", "Cargador"),
-    ("Computador de escritorio", "Taller", "Estación M", "Enciende", "Limpieza preventiva", "Mantención física", "Ninguno"),
-    ("Notebook", "Aula", "Portátil 16", "Enciende", "Falla al iniciar el sistema", "Formateo", "Cargador"),
-    ("Notebook", "Campus", "Estudio 15", "No se ha comprobado", "Solicita revisión general", "Mantención lógica", "Bolso y cargador"),
+    ("Notebook", "Lenovo", "IdeaPad 3 15ALC6", "Enciende", "Windows tarda varios minutos en iniciar", "Mantención lógica", "Cargador Lenovo de 65 W"),
+    ("Computador de escritorio", "HP", "ProDesk 600 G5 SFF", "No enciende", "El botón de encendido no responde", "Mantención física", "Cable de alimentación"),
+    ("Notebook", "Acer", "Aspire 5 A515-56", "Enciende", "El ventilador suena fuerte incluso en reposo", "Mantención física", "Cargador Acer"),
+    ("Computador de escritorio", "Dell", "OptiPlex 7080 Micro", "Enciende", "Solicita reinstalar Windows después de respaldar sus archivos", "Formateo", "Adaptador Dell de 90 W"),
+    ("Notebook", "ASUS", "VivoBook 15 X512DA", "Enciende", "Pantalla negra aunque el teclado se ilumina", "Mantención física", "Cargador ASUS"),
+    ("Notebook", "HP", "Pavilion 14-dv0013la", "Enciende", "Se congela al abrir el navegador", "Mantención lógica", "Cargador y funda"),
+    ("Computador de escritorio", "Lenovo", "ThinkCentre M720s", "Enciende", "Acumulación de polvo y temperatura elevada", "Mantención física", "Ninguno"),
+    ("Notebook", "Dell", "Inspiron 15 3511", "Enciende", "Windows entra en un ciclo de reparación automática", "Formateo", "Cargador Dell"),
+    ("Notebook", "Samsung", "Galaxy Book2 NP550XED", "No se ha comprobado", "Pierde la conexión a Wi-Fi al salir de suspensión", "Mantención lógica", "Bolso y cargador"),
     (UNKNOWN_TYPE, "", "", "No enciende", "Equipo sin datos técnicos identificados", "Mantención física", "Ninguno"),
+    ("Notebook", "Lenovo", "ThinkPad T480", "Enciende", "El cargador USB-C se desconecta al moverlo", "Mantención física", "Cargador USB-C de 65 W"),
+    ("Notebook", "HP", "Victus 15-fa1093dx", "Enciende", "Se apaga al ejecutar juegos", "Mantención física", "Cargador HP de 200 W"),
+    ("Computador de escritorio", "Dell", "OptiPlex 5060 SFF", "Enciende", "Solicita preparar el equipo para uso familiar", "Formateo", "Cable de alimentación y teclado"),
+    ("Notebook", "ASUS", "TUF Gaming F15 FX506LH", "Enciende", "El disco permanece al 100 % durante el inicio", "Mantención lógica", "Cargador ASUS de 150 W"),
+    ("Notebook", "Acer", "Swift 3 SF314-511", "Enciende", "La batería se descarga al quedar en suspensión", "Mantención lógica", "Cargador Acer y funda"),
 )
 
 
@@ -919,17 +926,19 @@ def seed_demo_orders(conn):
                if not conn.execute("SELECT 1 FROM orders WHERE folio=?", (f"PC-DEMO-{index:02}",)).fetchone()]
     if not pending:
         return 0
-    technician = conn.execute(USER_PERMISSIONS + """
-        WHERE rp.permission='work' AND u.active=1 AND u.username='tecnico.demo'
-    """).fetchone()
-    if technician is None:
-        raise click.ClickException("La cuenta tecnico.demo debe estar activa y tener permiso para trabajar fichas.")
+    technicians = {row["username"]: row["id"] for row in conn.execute(USER_PERMISSIONS + """
+        WHERE rp.permission='work' AND u.active=1
+    """)}
     reception = conn.execute("SELECT id,role FROM users WHERE username='recepcion.demo'").fetchone()
     for index, (kind, brand, model, power, issue, activity, accessories) in pending:
         folio = f"PC-DEMO-{index:02}"
-        name = f"Propietario ficticio {index:02}"
-        email = f"equipo{index:02}@example.com"
-        body = str(99900000 + index)
+        technician_name = DEMO_TECHNICIANS[(index - 1) % len(DEMO_TECHNICIANS)]
+        if technician_name not in technicians:
+            raise click.ClickException(f"La cuenta {technician_name} debe estar activa y tener permiso para trabajar fichas.")
+        owner_index = DEMO_SHARED_OWNERS.get(index, index)
+        name = f"Propietario ficticio {owner_index:02}"
+        email = f"equipo{owner_index:02}@example.com"
+        body = str(99900000 + owner_index)
         digit = (-sum(int(n) * (2 + i % 6) for i, n in enumerate(reversed(body)))) % 11
         rut = f"{body}-{'K' if digit == 10 else digit}"
         serial = f"SIM-DEMO-{index:02}" if brand else ""
@@ -939,10 +948,19 @@ def seed_demo_orders(conn):
                                  (activity, datetime.now(ZONE).year)).fetchone()
         if checklist is None:
             raise click.ClickException("Ejecute init-db para preparar las pautas iniciales.")
-        if conn.execute("SELECT 1 FROM owners WHERE rut=?", (rut,)).fetchone():
-            raise click.ClickException("Una identificación de prueba ya está ocupada. Use una base nueva de demostración.")
-        owner_id = conn.execute("INSERT INTO owners(rut,name,phone,email) VALUES(?,?,'',?)",
-                                (rut, name, email)).lastrowid
+        if owner_index == index:
+            if conn.execute("SELECT 1 FROM owners WHERE rut=?", (rut,)).fetchone():
+                raise click.ClickException("Una identificación de prueba ya está ocupada. Use una base nueva de demostración.")
+            owner_id = conn.execute("INSERT INTO owners(rut,name,phone,email) VALUES(?,?,'',?)",
+                                    (rut, name, email)).lastrowid
+        else:
+            owner = conn.execute("""
+                SELECT w.id, w.email FROM orders o JOIN devices d ON d.id=o.device_id
+                JOIN owners w ON w.id=d.owner_id WHERE o.folio=? AND w.rut=?
+            """, (f"PC-DEMO-{owner_index:02}", rut)).fetchone()
+            if owner is None:
+                raise click.ClickException("No se encontró el propietario de demostración asociado al equipo.")
+            owner_id, email = owner["id"], owner["email"]
         device_id = conn.execute("INSERT INTO devices(owner_id,kind,brand,model,serial) VALUES(?,?,?,?,?)",
                                  (owner_id, kind, brand, model, device_serial)).lastrowid
         registration_id = conn.execute("""
@@ -954,7 +972,7 @@ def seed_demo_orders(conn):
             INSERT INTO orders(folio,registration_id,device_id,technician,checklist_id,activity,
                                kind,brand,model,serial,accessories,diagnosis,work)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,'Pendiente de diagnóstico',?)
-        """, (folio, registration_id, device_id, technician["id"], checklist["id"], activity,
+        """, (folio, registration_id, device_id, technicians[technician_name], checklist["id"], activity,
               kind, brand, model, serial, accessories, f"Evaluar el equipo: {issue}")).lastrowid
         conn.execute("INSERT INTO audit(actor_id,role,action,entity,entity_id) VALUES (?,?,?,?,?)",
                      (reception["id"], reception["role"], "recepcion_demo", "ficha", order_id))
@@ -1009,26 +1027,28 @@ def register_commands(app):
     @app.cli.command("seed-demo")
     @click.option("--reset-passwords", is_flag=True, help="Actualiza las claves de una base de demostración existente.")
     def seed_demo(reset_passwords):
-        """Crea las cuentas de prueba y diez recepciones ficticias."""
+        """Crea las cuentas de prueba y quince recepciones ficticias."""
         if app.config["SESSION_COOKIE_SECURE"]:
             raise click.ClickException("Las cuentas de demostración son para el servidor local.")
         demo_accounts = (
             ("administracion.demo", "administrador", "DemoAdmin123"),
             ("recepcion.demo", "recepcion", "DemoRecepcion123"),
-            ("tecnico.demo", "tecnico", "DemoTecnico123"),
+            *((username, "tecnico", f"DemoTecnico{123 + index}")
+              for index, username in enumerate(DEMO_TECHNICIANS)),
             ("supervisor.demo", "supervisor", "DemoSupervisor123"),
             ("auditor.demo", "auditor", "DemoAuditor123"),
         )
         with transaction() as conn:
             existing = conn.execute("SELECT username FROM users").fetchall()
             known = {username for username, _, _ in demo_accounts}
-            if any(row["username"] not in known for row in existing):
+            demo_database = conn.execute(
+                "SELECT 1 FROM settings WHERE key='local_demo_only' AND value='1'"
+            ).fetchone()
+            if not demo_database and any(row["username"] not in known for row in existing):
                 raise click.ClickException("Use una base destinada a la demostración.")
             if not existing and conn.execute("SELECT 1 FROM owners LIMIT 1").fetchone():
                 raise click.ClickException("Use una base nueva para las cuentas de demostración.")
-            if reset_passwords and not conn.execute(
-                "SELECT 1 FROM settings WHERE key='local_demo_only' AND value='1'"
-            ).fetchone():
+            if reset_passwords and not demo_database:
                 raise click.ClickException("Use --reset-passwords en una base preparada con seed-demo.")
             for username, role, password in demo_accounts:
                 account = conn.execute("SELECT id FROM users WHERE username=?", (username,)).fetchone()
@@ -1051,7 +1071,7 @@ def register_commands(app):
             click.echo("Cuentas de demostración listas con las contraseñas actualizadas.")
         else:
             click.echo("Cuentas de demostración listas. Las cuentas existentes conservan su contraseña y rol.")
-        click.echo(f"Recepciones de demostración listas (PC-DEMO-01 a PC-DEMO-10). Nuevas: {created_orders}.")
+        click.echo(f"Recepciones de demostración listas (PC-DEMO-01 a PC-DEMO-15). Nuevas: {created_orders}.")
 
     @app.cli.command("import-users")
     @click.argument("file", type=click.File("r", encoding="utf-8-sig"))

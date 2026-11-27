@@ -258,7 +258,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(self.row("SELECT device_id FROM orders WHERE folio=?", (first_folio,))[0], first_id)
         self.assertIn(first_folio, self.post(auditor, "/historial", {"serial": "serie-taller"}).text)
 
-    def test_seed_demo_creates_ten_distinct_receptions_without_resetting_progress(self):
+    def test_seed_demo_creates_fifteen_distinct_receptions_without_resetting_progress(self):
         demo_path = Path(self.folder.name) / "demo.sqlite3"
         app = create_app({"TESTING": True, "DATABASE": str(demo_path), "SECRET_KEY": "demo-test"})
         runner = app.test_cli_runner()
@@ -268,11 +268,16 @@ class WorkflowTest(unittest.TestCase):
         with app.app_context():
             orders = db().execute("SELECT * FROM orders ORDER BY folio").fetchall()
             self.assertEqual([row["folio"] for row in orders],
-                             [f"PC-DEMO-{index:02}" for index in range(1, 11)])
-            self.assertEqual(len({row["device_id"] for row in orders}), 10)
+                             [f"PC-DEMO-{index:02}" for index in range(1, 16)])
+            self.assertEqual(len({row["device_id"] for row in orders}), 15)
             self.assertEqual({row["stage"] for row in orders}, {2})
-            self.assertFalse(orders[-1]["serial"])
-            self.assertEqual(db().execute("SELECT COUNT(*) FROM registrations WHERE consumed=1").fetchone()[0], 10)
+            self.assertFalse(orders[9]["serial"])
+            self.assertEqual(db().execute("SELECT COUNT(*) FROM registrations WHERE consumed=1").fetchone()[0], 15)
+            self.assertEqual([row[0] for row in db().execute("SELECT COUNT(*) FROM orders GROUP BY technician")],
+                             [3, 3, 3, 3, 3])
+            self.assertEqual([row[0] for row in db().execute("""
+                SELECT COUNT(*) FROM devices GROUP BY owner_id HAVING COUNT(*) > 1 ORDER BY COUNT(*) DESC
+            """)], [3, 2])
             for owner in db().execute("SELECT rut FROM owners"):
                 self.assertEqual(normal_rut(owner["rut"]), owner["rut"])
             db().execute("UPDATE orders SET stage=3, initial_condition='Funciona' WHERE folio='PC-DEMO-01'")
@@ -280,7 +285,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(second_run.exit_code, 0, second_run.output)
         self.assertIn("Nuevas: 0", second_run.output)
         with app.app_context():
-            self.assertEqual(db().execute("SELECT COUNT(*) FROM orders").fetchone()[0], 10)
+            self.assertEqual(db().execute("SELECT COUNT(*) FROM orders").fetchone()[0], 15)
             self.assertEqual(db().execute("SELECT stage FROM orders WHERE folio='PC-DEMO-01'").fetchone()[0], 3)
             self.assertFalse(db().execute("PRAGMA foreign_key_check").fetchone())
 
