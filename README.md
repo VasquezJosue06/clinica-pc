@@ -79,6 +79,20 @@ La instalación y las pruebas se verificaron en Linux con Python 3.12. Las instr
 
 Con Flask iniciado, abra [Clínica del PC](http://127.0.0.1:8000/). La inscripción está en el inicio. El personal usa **Acceso del equipo** con una cuenta individual. Para probar con otra cuenta, presione **Salir** y vuelva a entrar. En **Mi cuenta** puede cambiar su contraseña.
 
+### Credenciales de la demostración local
+
+Abra **Acceso del equipo** en la instancia local preparada para la demostración. Estas cuentas y claves corresponden a esa base SQLite de prueba.
+
+| Rol | Usuario | Contraseña de demostración |
+| --- | --- | --- |
+| Administración | `administracion.demo` | `Demo-7b8b556cbbbfd50b` |
+| Recepción | `recepcion.demo` | `Demo-1100f5da21e7739f` |
+| Técnico | `tecnico.demo` | `Demo-6fa6ce59c70f3071` |
+| Supervisión | `supervisor.demo` | `Demo-6dc27a8bb14842a8` |
+| Auditoría | `auditor.demo` | `Demo-6398e88e47362ddd` |
+
+En una instalación nueva, use la clave que eligió para Administración y las que muestra la terminal al importar el CSV. La base SQLite de demostración se conserva fuera de Git. Reserve estas claves de ejemplo para la instancia local de prueba.
+
 ### Propietario e inscripción
 
 1. Seleccione **Inscribir mi equipo**. El enlace simula la entrada por QR.
