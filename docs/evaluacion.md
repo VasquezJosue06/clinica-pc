@@ -31,7 +31,7 @@ El piloto se verificó a partir del commit [`83fce37`](https://github.com/Vasque
 | Continuidad · A10 | Transacción con reversión y copia consistente mediante `backup`. | Se abre la copia independiente, se valida su integridad y se consulta el estado restaurado. |
 | Configuración · A03 | Dependencias fijadas, repositorio Git, datos ficticios excluidos salvo los ejemplos de prueba. | Instalación documentada y ejecución reproducible de las pruebas. |
 
-Estas verificaciones son evidencia de desarrollo. La ejecución local no mide la carga del evento ni acredita una auditoría legal, de seguridad o de accesibilidad. Los formularios emplean etiquetas, navegación por teclado y estados con texto. El contraste y el recorrido completo con tecnologías de asistencia requieren ensayo de aceptación.
+Estas verificaciones son evidencia de desarrollo. El ensayo local descrito más abajo mide un escenario controlado. La aceptación del evento requiere mediciones en la red de la sede y una revisión de accesibilidad con tecnologías de asistencia.
 
 ## Atención con datos técnicos pendientes
 
@@ -46,6 +46,37 @@ La inscripción acepta equipos que no encienden y permite dejar en blanco marca,
 La consulta pública valida el RUT y el código de una inscripción. Muestra el estado y habilita el comprobante cuando la ficha se cierra. El historial del personal lista las fichas y filtra por serie o folio. Desactivar una cuenta invalida sus sesiones anteriores, incluso si luego se reactiva.
 
 Las pautas se publican manualmente o a partir de los ejemplos PDF, Word y Excel de la carpeta `pautas/`. La exportación genera un PDF de la versión seleccionada. Al abrir el checklist pendiente, el sistema presenta la pauta vigente y rechaza un formulario que haya quedado abierto con otra versión. La versión guardada queda asociada a la ficha.
+
+## Ensayo local del piloto
+
+El 27 de noviembre de 2026 se probó Flask con SQLite temporal y clientes HTTP en el mismo equipo. Participaron 30 sesiones con cookies independientes y una combinación de inscripción, recepción, consulta de fichas técnicas e historial. El ensayo excluyó el inicio de sesión y la descarga de recursos del navegador.
+
+| Comprobación | Resultado local |
+| --- | --- |
+| 30 sesiones simultáneas, tres rondas | 270 solicitudes con el estado HTTP esperado, 36 inscripciones distintas, p95 de 373,5 ms y máximo de 410,6 ms. |
+| 30 intentos de acceso desde una misma IP | 20 accesos correctos y 10 respuestas HTTP 429. La configuración de red de la sede determinará si los puestos comparten una IP visible para Flask. |
+| Respaldo y restauración | Copia de 167.936 bytes en 3,8 ms. Restauración, comprobación de integridad, inicio de sesión y consulta de historial en 352,1 ms. Se recuperaron 15 fichas y 51 inscripciones. |
+| Accesibilidad | Ocho pantallas revisadas a 320 px. Se comprobaron etiquetas, teclado, enlace de salto, foco del diálogo y contraste de muestra. Se corrigió el desbordamiento de una fila de cuentas. La revisión es parcial. |
+
+Se simuló una escritura posterior al respaldo. El registro quedó fuera al restaurar, como corresponde a una copia de un momento anterior. Las metas de RTO y RPO dependen del procedimiento operativo y de la frecuencia de respaldos de la sede.
+
+La tarifa de referencia se verificó en USD 13 al mes con una instancia de USD 12 y 20 GB de snapshots a USD 0,05 por GB-mes. La infraestructura académica publicada por INACAP incluye laboratorios en San Pedro de la Paz. Quedan pendientes la confirmación del presupuesto aprobado y la asignación de VM, red y respaldo para este proyecto. [Tarifas de AWS Lightsail](https://aws.amazon.com/lightsail/pricing/) · [Información de la sede](https://portales.inacap.cl/noticias/destacadas/2019/nueva-sede-san-pedro-de-la-paz-inicia-actividades-academicas-en-marzo-de-2020-con-oferta-de-17-carreras?page=1414)
+
+### Ensayo de margen con 45 sesiones
+
+Se aumentó el margen de la aplicación para las redes con una IP compartida. El acceso, la inscripción y la consulta admiten hasta 90 solicitudes por IP y por ventana de diez minutos, con contadores independientes. El acceso cuenta hasta diez fallos de autenticación por cuenta e IP. Un acceso correcto borra ese contador y sigue sujeto al límite general por IP. El servidor limita a ocho las verificaciones simultáneas de contraseña por proceso.
+
+| Comprobación | Resultado local después del ajuste |
+| --- | --- |
+| 45 sesiones, tres rondas de uso mixto | 405 solicitudes con el estado esperado, 54 inscripciones distintas, p95 de 560,9 ms y máximo de 677,1 ms. |
+| 45 accesos simultáneos con cuentas distintas desde una IP | 45 accesos correctos y p95 de 3.597,9 ms. |
+| 45 consultas públicas simultáneas | 45 respuestas correctas y p95 de 402,0 ms. |
+| Intentos repetidos contra la misma cuenta | Las pruebas automatizadas verifican que los accesos correctos no agotan el contador por cuenta, que un acceso correcto borra los fallos previos y que la combinación de cuenta e IP queda bloqueada después de diez fallos en la misma ventana. |
+| Restauración | Integridad e historial verificados en 229,3 ms, con 15 fichas y 69 inscripciones recuperadas. |
+
+El ensayo de 45 sesiones superó en 50 % la concurrencia prevista y mantuvo el p95 operativo por debajo de dos segundos. La ráfaga de autenticación se midió por separado y superó los dos segundos. Falta validar ambos escenarios en el equipo y la red de la sede.
+
+La ejecución es reproducible con `python -m tools.verify_pilot`. El [archivo de resultados](resultado-piloto.json) registra los tiempos por flujo y los datos recuperados en una instalación limpia de Linux. La estimación de USD 13 equivale aproximadamente a CLP 13.493 al tipo de cambio observado de CLP 1.037,91 por dólar del 27 de noviembre de 2026. [Publicación oficial del Banco Central](https://www.bcentral.cl/documents/33528/133262/Transcripci%C3%B3n%2BOficial%2B1154.pdf/b52fff50-beb2-d623-43ca-0a2deb88097d?t=1795780537285)
 
 ## Referencias aplicadas
 

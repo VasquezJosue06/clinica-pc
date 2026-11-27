@@ -153,6 +153,7 @@ td { vertical-align: top; }
 .note p { margin-bottom: .28rem; }
 .note small { color: var(--muted); }
 .account { display: flex; justify-content: space-between; align-items: center; gap: .65rem; border-bottom: 1px solid var(--line); padding-block: .65rem; }
+.account > span { min-width: 0; overflow-wrap: anywhere; }
 button.account-deactivate:hover, button.account-deactivate:focus-visible,
 button.account-deactivate:active, button.danger {
     color: white;

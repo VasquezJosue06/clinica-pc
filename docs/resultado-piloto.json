@@ -1,0 +1,78 @@
+{
+  "fecha": "2026-11-27T13:23:11-03:00",
+  "entorno": "Linux-7.3.0-11-generic-x86_64-with-glibc2.44",
+  "python": "3.12.16",
+  "sesiones": 45,
+  "rondas": 3,
+  "segundos_por_ronda": [
+    1.232,
+    0.69,
+    0.666
+  ],
+  "total": {
+    "requests": 405,
+    "p95_ms": 560.9,
+    "max_ms": 677.1,
+    "min_ms": 12.7
+  },
+  "por_flujo": {
+    "Inscripción": {
+      "requests": 162,
+      "p95_ms": 531.4,
+      "max_ms": 658.4,
+      "min_ms": 12.7
+    },
+    "Recepción": {
+      "requests": 81,
+      "p95_ms": 560.9,
+      "max_ms": 631.2,
+      "min_ms": 33.6
+    },
+    "Técnico": {
+      "requests": 108,
+      "p95_ms": 606.5,
+      "max_ms": 677.1,
+      "min_ms": 28.4
+    },
+    "Historial": {
+      "requests": 54,
+      "p95_ms": 516.9,
+      "max_ms": 599.3,
+      "min_ms": 24.0
+    }
+  },
+  "http": {
+    "200": 351,
+    "303": 54
+  },
+  "inscripciones_nuevas": 54,
+  "consulta_rafaga": {
+    "requests": 45,
+    "p95_ms": 402.0,
+    "max_ms": 408.5,
+    "min_ms": 35.0
+  },
+  "login_rafaga": {
+    "requests": 45,
+    "p95_ms": 3597.9,
+    "max_ms": 3646.8,
+    "min_ms": 381.8
+  },
+  "intentos_repetidos": {
+    "400": 10,
+    "429": 1
+  },
+  "respaldo": {
+    "bytes": 192512,
+    "creacion_ms": 3.6,
+    "restauracion_y_verificacion_ms": 229.3,
+    "registros": {
+      "users": 54,
+      "devices": 69,
+      "registrations": 69,
+      "orders": 15,
+      "audit": 186
+    },
+    "transaccion_posterior_ausente": true
+  }
+}

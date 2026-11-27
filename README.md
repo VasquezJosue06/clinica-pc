@@ -71,7 +71,7 @@ Los comandos de creación e importación se ejecutan **una vez para cada base nu
 | No puede entrar al panel o el menú está incompleto | Use **Acceso del equipo** con una cuenta creada o importada, y revise el rol mostrado en el panel. Cada cuenta ve las opciones que permiten sus permisos. Si aún no creó las cuentas de demostración, use los comandos de la primera instalación. |
 | El puerto 8000 está ocupado | Use `--port 8001` en el comando de inicio y abra [http://127.0.0.1:8001/](http://127.0.0.1:8001/). |
 
-La instalación y las pruebas se verificaron en Linux con Python 3.12. Las instrucciones para macOS y Windows usan los comandos propios de cada plataforma. [Entornos virtuales de Python](https://docs.python.org/3.12/library/venv.html) · [Python administrado con uv](https://docs.astral.sh/uv/concepts/python-versions/)
+La instalación se comprobó desde una copia limpia en Linux con Python 3.12. El flujo [Compatibilidad](.github/workflows/compatibilidad.yml) ejecuta las pruebas en Linux, Windows y macOS. Consulte el [resultado de cada sistema](https://github.com/VasquezJosue06/clinica-pc/actions/workflows/compatibilidad.yml). Para reproducir la demo, use una carpeta local escribible en un volumen que admita enlaces duros, como NTFS, APFS o ext4. [Entornos virtuales de Python](https://docs.python.org/3.12/library/venv.html)
 
 ## Guía de uso del sitio
 
@@ -172,8 +172,11 @@ Si el nombre de respaldo ya existe, elija uno nuevo. La migración conserva las 
 
 ```bash
 python -m unittest discover -s tests -v
+python -m tools.verify_pilot
 python -m flask --app app backup backups/ensayo.sqlite3
 ```
+
+El ensayo de 45 sesiones usa HTTP local y crea una base SQLite temporal con datos ficticios. Puede ejecutarse con el servidor de la demostración activo. Consulte el [registro de pruebas](docs/resultado-de-pruebas.txt) y las [métricas del piloto](docs/resultado-piloto.json).
 
 Al actualizar una base existente, ejecute `init-db` después del respaldo para incorporar las columnas de preinscripción y la versión de sesión de las cuentas. Tras esta actualización, vuelva a iniciar sesión.
 

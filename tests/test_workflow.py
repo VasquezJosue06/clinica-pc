@@ -6,10 +6,14 @@ import unittest
 from contextlib import closing
 from io import BytesIO
 from pathlib import Path
+from threading import Thread
+from unittest.mock import patch
+from urllib.request import ProxyHandler, build_opener
 
 from app import InputError, create_app, db, normal_rut
 from pypdf import PdfReader
 from werkzeug.security import generate_password_hash
+from werkzeug.serving import make_server
 
 
 class WorkflowTest(unittest.TestCase):
@@ -343,6 +347,31 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("frame-ancestors 'none'", result.headers["Content-Security-Policy"])
         self.assertEqual(result.headers["Cache-Control"], "no-store")
 
+    def test_http_server_serves_public_pages_and_assets(self):
+        server = make_server("127.0.0.1", 0, self.app)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            base = f"http://127.0.0.1:{server.server_port}"
+            browser = build_opener(ProxyHandler({}))
+            for route, marker in (
+                ("/", "Clínica del PC".encode()),
+                ("/inscripcion", b"Inscriba su equipo"),
+                ("/consulta", b"Consultar mi equipo"),
+                ("/acceso", "Iniciar sesión".encode()),
+                ("/static/style.css", b"--panel-radius"),
+                ("/static/inacap-60-blanco.png", b"\x89PNG\r\n\x1a\n"),
+                ("/static/acceso-campus.jpg", b"\xff\xd8"),
+                ("/static/account-actions.js", b"showModal"),
+            ):
+                with self.subTest(route=route), browser.open(base + route, timeout=8) as response:
+                    self.assertEqual(response.status, 200)
+                    self.assertIn(marker, response.read())
+        finally:
+            server.shutdown()
+            thread.join()
+            server.server_close()
+
     def test_checklist_uploads_and_pdf_download_permissions(self):
         samples = Path(__file__).resolve().parents[1] / "pautas"
         supervisor, technician = self.login("supervisor"), self.login("tecnico")
@@ -389,6 +418,36 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(old_session.get("/recepcion").status_code, 302)
         self.assertEqual(self.login(account["username"]).get("/recepcion").status_code, 200)
         self.assertIsNotNone(self.row("SELECT id FROM audit WHERE action='reactivar_cuenta' AND entity_id=?", (user_id,)))
+
+    def test_login_capacity_from_shared_address_and_repeated_attempts(self):
+        with self.app.app_context():
+            hashed = self.row("SELECT password FROM users WHERE username='tecnico'")[0]
+            db().executemany("INSERT INTO users(username,password,role) VALUES (?,?,'tecnico')",
+                             [(f"taller-{index:02}", hashed) for index in range(45)])
+        with patch("app.time.time", return_value=1795795200):
+            for index in range(45):
+                self.login(f"taller-{index:02}")
+            for _ in range(12):
+                self.login("taller-00")
+            client = self.app.test_client()
+            client.get("/acceso")
+            for _ in range(9):
+                self.assertEqual(self.post(client, "/acceso", {
+                    "username": "taller-00", "password": "incorrecta"
+                }).status_code, 400)
+            self.login("taller-00")
+            for _ in range(10):
+                self.assertEqual(self.post(client, "/acceso", {
+                    "username": "taller-00", "password": "incorrecta"
+                }).status_code, 400)
+            self.assertEqual(self.post(client, "/acceso", {
+                "username": " TALLER-00 ", "password": "incorrecta"
+            }).status_code, 429)
+            for _ in range(12):
+                self.assertEqual(self.post(client, "/acceso", {"username": "!"}).status_code, 400)
+            self.assertEqual(self.post(client, "/acceso", {"username": "!"}).status_code, 429)
+        with patch("app.time.time", return_value=1795795800):
+            self.login("taller-00")
 
 
 if __name__ == "__main__":

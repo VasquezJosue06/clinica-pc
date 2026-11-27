@@ -14,6 +14,7 @@ from contextlib import closing, contextmanager
 from datetime import datetime
 from functools import wraps
 from pathlib import Path
+from threading import BoundedSemaphore, Lock
 from zoneinfo import ZoneInfo
 
 import click
@@ -39,6 +40,10 @@ ROLE_CODE = re.compile(r"[a-z][a-z0-9_-]{2,31}", re.ASCII)
 USERNAME = re.compile(r"[a-z0-9_.-]{3,32}", re.ASCII)
 RUT = re.compile(r"([0-9]{1,8}|[0-9]{1,2}(?:\.[0-9]{3}){1,2})-?([0-9Kk])", re.ASCII)
 DUMMY_PASSWORD = generate_password_hash(secrets.token_urlsafe(32))
+LOGIN_CHECKS = BoundedSemaphore(8)
+LOGIN_ACCOUNT_LOCKS = tuple(Lock() for _ in range(64))
+LOGIN_WINDOW_SECONDS = 600
+LOGIN_FAILURE_LIMIT = 10
 
 
 class InputError(ValueError):
@@ -257,20 +262,49 @@ def credential_tag(user):
     return hmac.digest(current_app.secret_key.encode(), credential.encode(), "sha256").hex()
 
 
-def throttle(namespace, limit, seconds=600):
+def increment_limit(conn, scope, window):
+    conn.execute("""INSERT INTO limits VALUES(?,?,1) ON CONFLICT(scope,window)
+                    DO UPDATE SET hits=hits+1""", (scope, window))
+
+
+def throttle(namespace, limit, seconds=LOGIN_WINDOW_SECONDS):
     from flask import current_app
     address = request.remote_addr or "local"
     key = hmac.digest(current_app.secret_key.encode(), address.encode(), "sha256").hex()
+    scope = f"{namespace}:{key}"
     window = int(time.time()) // seconds
     with transaction() as conn:
-        scope = f"{namespace}:{key}"
         conn.execute("DELETE FROM limits WHERE window < ?", (window - 2,))
-        conn.execute("""INSERT INTO limits VALUES(?,?,1) ON CONFLICT(scope,window)
-                        DO UPDATE SET hits=hits+1""", (scope, window))
+        increment_limit(conn, scope, window)
         hits = conn.execute("SELECT hits FROM limits WHERE scope=? AND window=?",
                             (scope, window)).fetchone()["hits"]
     if hits > limit:
         abort(429)
+
+
+def authenticate_login(name, password):
+    from flask import current_app
+    address = request.remote_addr or "local"
+    key = hmac.digest(current_app.secret_key.encode(), f"{address}\0{name}".encode(), "sha256")
+    scope = f"login:failed:{key.hex()}"
+    # Serialize attempts for the same account and address within this process.
+    with LOGIN_ACCOUNT_LOCKS[key[0] % len(LOGIN_ACCOUNT_LOCKS)]:
+        window = int(time.time()) // LOGIN_WINDOW_SECONDS
+        failures = db().execute("SELECT hits FROM limits WHERE scope=? AND window=?",
+                                (scope, window)).fetchone()
+        if failures and failures["hits"] >= LOGIN_FAILURE_LIMIT:
+            abort(429)
+        user = db().execute("SELECT * FROM users WHERE username=? AND active=1", (name,)).fetchone()
+        with LOGIN_CHECKS:
+            valid = check_password_hash(user["password"] if user else DUMMY_PASSWORD, password)
+        if user and valid:
+            if failures:
+                with transaction() as conn:
+                    conn.execute("DELETE FROM limits WHERE scope=? AND window=?", (scope, window))
+            return user
+        with transaction() as conn:
+            increment_limit(conn, scope, window)
+        return None
 
 
 def get_order(order_id, conn=None):
@@ -316,7 +350,7 @@ def register_routes(app):
     def register():
         if request.method == "GET":
             return render_template("register.html")
-        throttle("register", 60)
+        throttle("register", 90)
         try:
             rut = normal_rut(field("rut", "RUT", 16))
             name = field("name", "Nombre", 100)
@@ -369,7 +403,7 @@ def register_routes(app):
     def lookup_equipment():
         if request.method == "GET":
             return render_template("lookup.html")
-        throttle("equipment_lookup", 30)
+        throttle("equipment_lookup", 90)
         try:
             rut = normal_rut(field("rut", "RUT", 16))
             code = field("code", "Código de consulta", 64)
@@ -401,15 +435,14 @@ def register_routes(app):
                 abort(403)
         if request.method == "GET":
             return render_template("login.html")
-        throttle("login", 20)
         name = request.form.get("username", "").strip().lower()
         password = request.form.get("password", "")
+        throttle("login", 90)
         if len(password) > 128 or not USERNAME.fullmatch(name):
             flash("Usuario o contraseña incorrectos.", "error")
             return render_template("login.html"), 400
-        user = db().execute("SELECT * FROM users WHERE username=? AND active=1", (name,)).fetchone()
-        valid = check_password_hash(user["password"] if user else DUMMY_PASSWORD, password)
-        if not (user and valid):
+        user = authenticate_login(name, password)
+        if user is None:
             flash("Usuario o contraseña incorrectos.", "error")
             return render_template("login.html"), 400
         session.clear()
