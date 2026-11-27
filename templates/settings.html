@@ -3,6 +3,7 @@
 {% block title %}Configuración{% endblock %}
 {% block body %}
 <div class="page-head"><h1>Configuración de jornada</h1><p class="lede">Gestione el tope de admisión, las pautas técnicas y los accesos.</p></div>
+{% if can('configure') %}
 <div class="grid">
     <section class="panel">
         <h2>Límite de recepción</h2>
@@ -28,10 +29,12 @@
     <h2>Pautas publicadas</h2>
     <ul>{% for checklist in checklists %}<li>{{ checklist.activity }} · {{ checklist.year }} · Versión {{ checklist.version }}</li>{% endfor %}</ul>
 </section>
-{% if g.user.role == 'administrador' %}
+{% endif %}
+{% if can('manage_access') %}
 <div class="grid">
     <section class="panel">
         <h2>Crear cuenta individual</h2>
+        <p><a href="{{ url_for('manage_roles') }}">Crear roles o cambiar el rol de una cuenta</a></p>
         <form method="post" class="form-stack">
             {{ csrf() }}<input type="hidden" name="action" value="account">
             {{ text('username','Usuario',maximum=32) }}
@@ -51,8 +54,8 @@
     </section>
 </div>
 {% endif %}
-<section class="panel"><h2>Encuesta agregada</h2>
+{% if can('configure') %}<section class="panel"><h2>Encuesta agregada</h2>
 {% if surveys %}<ul>{% for result in surveys %}<li>Puntuación {{ result.score }} · {{ result.votes }} respuestas</li>{% endfor %}</ul>
 {% else %}<p>Sin respuestas.</p>{% endif %}
-</section>
+</section>{% endif %}
 {% endblock %}

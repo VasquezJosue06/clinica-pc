@@ -10,7 +10,7 @@ import secrets
 import sqlite3
 import tempfile
 import time
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime
 from functools import wraps
 from pathlib import Path
@@ -20,10 +20,8 @@ import click
 from flask import Flask, abort, flash, g, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
-ROLES = {
-    "recepcion": "Recepción", "tecnico": "Técnico", "supervisor": "Supervisor",
-    "administrador": "Administración", "auditor": "Auditoría",
-}
+from rbac import PERMISSIONS, USER_PERMISSIONS, initialize_roles, migrate_users, permissions, roles
+
 ACTIVITIES = ("Mantención física", "Mantención lógica", "Formateo")
 DEVICE_TYPES = ("Notebook", "Computador de escritorio", "Otro")
 CONDITIONS = ("Funciona", "Funciona parcialmente", "No funciona")
@@ -33,6 +31,7 @@ NOTICE = ("Use datos ficticios. En esta demostración se registran los datos par
           "la recepción, el diagnóstico y la entrega. Usted puede elegir el canal de aviso. "
           "La encuesta es opcional y conserva únicamente resultados agregados.")
 ZONE = ZoneInfo("America/Santiago")
+ROLE_CODE = re.compile(r"[a-z][a-z0-9_-]{2,31}", re.ASCII)
 USERNAME = re.compile(r"[a-z0-9_.-]{3,32}", re.ASCII)
 RUT = re.compile(r"([0-9]{1,8}|[0-9]{1,2}(?:\.[0-9]{3}){1,2})-?([0-9Kk])", re.ASCII)
 DUMMY_PASSWORD = generate_password_hash(secrets.token_urlsafe(32))
@@ -128,6 +127,7 @@ def create_app(config=None):
         else:
             session.setdefault("csrf", secrets.token_urlsafe(32))
         g.user = None
+        g.permissions = frozenset()
         if session.get("user"):
             g.user = db().execute("SELECT * FROM users WHERE id=? AND active=1",
                                   (session["user"],)).fetchone()
@@ -135,6 +135,8 @@ def create_app(config=None):
                 session.pop("user", None)
                 session.pop("credential", None)
                 g.user = None
+            else:
+                g.permissions = permissions(db(), g.user["role"])
 
     @app.after_request
     def headers(response):
@@ -152,7 +154,8 @@ def create_app(config=None):
 
     @app.context_processor
     def template_values():
-        return dict(roles=ROLES, activities=ACTIVITIES, types=DEVICE_TYPES, conditions=CONDITIONS,
+        return dict(roles=roles(db()) if g.get("user") else {}, can=can, activities=ACTIVITIES,
+                    types=DEVICE_TYPES, conditions=CONDITIONS,
                     final_states=FINAL_STATES, notice=NOTICE)
 
     @app.errorhandler(400)
@@ -198,13 +201,17 @@ def transaction():
         raise
 
 
+def can(*grants):
+    return not g.get("permissions", frozenset()).isdisjoint(grants)
+
+
 def access(*allowed):
     def decorate(view):
         @wraps(view)
         def checked(*args, **kwargs):
             if g.user is None:
                 return redirect(url_for("login"))
-            if allowed and g.user["role"] not in allowed:
+            if allowed and not can(*allowed):
                 abort(403)
             return view(*args, **kwargs)
         return checked
@@ -251,7 +258,7 @@ def get_order(order_id, conn=None):
     """, (order_id,)).fetchone()
     if row is None:
         abort(404)
-    if g.user["role"] == "tecnico" and row["technician"] != g.user["id"]:
+    if not (can("view_all") or (can("view_assigned") and row["technician"] == g.user["id"])):
         abort(403)
     return row
 
@@ -343,7 +350,12 @@ def register_routes(app):
         g.user = user
         with transaction() as conn:
             audit(conn, "ingreso", "cuenta", user["id"])
-        return redirect(url_for("dashboard"), 303)
+        grants = permissions(db(), user["role"])
+        target = next((endpoint for needed, endpoint in (
+            ({"view_all", "view_assigned"}, "dashboard"), ({"manage_access"}, "manage_roles"),
+            ({"audit"}, "audit_view"), ({"configure"}, "settings")
+        ) if grants & needed), "account")
+        return redirect(url_for(target), 303)
 
     @app.route("/cuenta", methods=["GET", "POST"])
     @access()
@@ -375,20 +387,20 @@ def register_routes(app):
         return redirect(url_for("home"), 303)
 
     @app.get("/panel")
-    @access()
+    @access("view_all", "view_assigned")
     def dashboard():
         user = g.user
         query = """SELECT id,folio,kind,brand,model,stage,status,created
                    FROM orders"""
         params = ()
-        if user["role"] == "tecnico":
+        if not can("view_all"):
             query += " WHERE technician=?"
             params = (user["id"],)
         rows = db().execute(query + " ORDER BY closed IS NULL DESC,id DESC LIMIT 100", params).fetchall()
         return render_template("dashboard.html", orders=rows)
 
     @app.route("/recepcion", methods=["GET", "POST"])
-    @access("recepcion", "supervisor", "administrador")
+    @access("receive")
     def receive():
         candidates, rut = [], ""
         if request.method == "POST":
@@ -410,32 +422,33 @@ def register_routes(app):
                     flash("No hay preinscripciones pendientes para ese RUT.", "error")
             except InputError as exc:
                 flash(str(exc), "error")
-        technicians = db().execute("SELECT id,username FROM users WHERE role='tecnico' AND active=1 ORDER BY username")
-        return render_template("receive.html", candidates=candidates, rut=rut, technicians=technicians.fetchall())
+        technicians = eligible_technicians(db())
+        return render_template("receive.html", candidates=candidates, rut=rut, technicians=technicians)
 
     @app.get("/fichas/<int:order_id>")
-    @access()
+    @access("view_all", "view_assigned")
     def order_detail(order_id):
         order = get_order(order_id)
         notes = db().execute("""SELECT n.*, u.username FROM observations n JOIN users u ON n.author_id=u.id
                               WHERE n.order_id=? ORDER BY n.id""", (order_id,)).fetchall()
         events = db().execute("SELECT * FROM audit WHERE entity='ficha' AND entity_id=? ORDER BY id", (order_id,)).fetchall()
-        technicians = db().execute("SELECT id,username FROM users WHERE role='tecnico' AND active=1 ORDER BY username").fetchall()
+        technicians = eligible_technicians(db()) if can("supervise") else []
         return render_template("order.html", order=order, notes=notes, events_log=events,
                                items=json.loads(order["items"]), technicians=technicians,
                                checked=json.loads(order["checklist_result"] or "[]"))
 
     @app.post("/fichas/<int:order_id>/acciones")
-    @access("tecnico", "supervisor", "administrador")
+    @access("work", "supervise")
     def update_order(order_id):
         try:
             with transaction() as conn:
+                refresh_permissions(conn, "work", "supervise")
                 order = get_order(order_id, conn)
                 if order["closed"]:
                     raise InputError("La ficha ya está cerrada.")
                 action = field("action", "Acción", 24)
                 if action in ("assign", "cancel"):
-                    if g.user["role"] not in ("supervisor", "administrador"):
+                    if not can("supervise"):
                         abort(403)
                     if action == "assign":
                         technician = technician_id(conn)
@@ -445,7 +458,7 @@ def register_routes(app):
                         conn.execute("""UPDATE orders SET status='Anulada', cancel_reason=?,
                                         closed=CURRENT_TIMESTAMP WHERE id=?""", (reason, order_id))
                 else:
-                    if g.user["role"] != "tecnico":
+                    if not can("work") or order["technician"] != g.user["id"]:
                         abort(403)
                     advance(conn, order, action)
                 audit(conn, action, "ficha", order_id)
@@ -455,7 +468,7 @@ def register_routes(app):
         return redirect(url_for("order_detail", order_id=order_id), 303)
 
     @app.get("/fichas/<int:order_id>/comprobante")
-    @access("recepcion", "tecnico", "supervisor", "administrador")
+    @access("receipt")
     def receipt(order_id):
         order = get_order(order_id)
         if order["stage"] != 9:
@@ -488,7 +501,7 @@ def register_routes(app):
         return render_template("survey_done.html")
 
     @app.route("/historial", methods=["GET", "POST"])
-    @access("supervisor", "administrador", "auditor")
+    @access("history")
     def history():
         rows = []
         if request.method == "POST":
@@ -506,14 +519,14 @@ def register_routes(app):
         return render_template("history.html", orders=rows)
 
     @app.get("/auditoria")
-    @access("administrador", "auditor")
+    @access("audit")
     def audit_view():
         events = db().execute("""SELECT a.*, u.username FROM audit a LEFT JOIN users u ON a.actor_id=u.id
                                 ORDER BY a.id DESC LIMIT 200""").fetchall()
         return render_template("audit.html", events=events)
 
     @app.route("/configuracion", methods=["GET", "POST"])
-    @access("supervisor", "administrador")
+    @access("configure", "manage_access")
     def settings():
         if request.method == "POST":
             try:
@@ -526,13 +539,109 @@ def register_routes(app):
                                limits=dict(db().execute("SELECT key,value FROM settings")),
                                checklists=db().execute("SELECT * FROM checklists ORDER BY year DESC,id DESC").fetchall(),
                                users=db().execute("SELECT id,username,role,active FROM users ORDER BY username").fetchall()
-                               if g.user["role"] == "administrador" else [],
+                               if can("manage_access") else [],
                                surveys=db().execute("SELECT score,votes FROM surveys ORDER BY score").fetchall())
+
+
+    @app.route("/roles", methods=["GET", "POST"])
+    @access("manage_access")
+    def manage_roles():
+        if request.method == "POST":
+            try:
+                with transaction() as conn:
+                    refresh_permissions(conn, "manage_access")
+                    update_roles(conn)
+                flash("Accesos actualizados.", "success")
+            except (InputError, sqlite3.IntegrityError) as exc:
+                flash(str(exc) if isinstance(exc, InputError) else "El nombre o código del rol ya existe.", "error")
+            return redirect(url_for("manage_roles"), 303)
+        conn = db()
+        return render_template("roles.html", catalog=PERMISSIONS,
+                               grants={code: permissions(conn, code) for code in roles(conn)},
+                               accounts=conn.execute("SELECT id,username,role FROM users WHERE active=1 ORDER BY username").fetchall())
+
+
+def refresh_permissions(conn, *required):
+    """Check current grants after acquiring the write lock."""
+    actor = conn.execute("SELECT * FROM users WHERE id=? AND active=1",
+                         (g.user["id"],)).fetchone()
+    if actor is None:
+        abort(403)
+    grants = permissions(conn, actor["role"])
+    if grants.isdisjoint(required):
+        abort(403)
+    g.user, g.permissions = actor, grants
+
+
+def ensure_access_manager(conn):
+    if conn.execute(USER_PERMISSIONS + " WHERE rp.permission='manage_access' AND u.active=1 LIMIT 1").fetchone() is None:
+        raise InputError("Debe quedar al menos una cuenta activa con permiso para administrar accesos.")
+
+
+def update_roles(conn):
+    action = choice("action", "Acción", ("create", "edit", "assign"))
+    role = field("role", "Código de rol", 32).lower()
+    if not ROLE_CODE.fullmatch(role):
+        raise InputError("Use un código de 3 a 32 caracteres que empiece con una letra.")
+    existing = roles(conn)
+    if action == "assign":
+        if role not in existing:
+            raise InputError("Seleccione un rol existente.")
+        person = identifier("user")
+        if person == g.user["id"]:
+            raise InputError("Otra cuenta con permiso debe cambiar su rol.")
+        if "work" not in permissions(conn, role):
+            require_no_open_orders(conn, "technician=?", (person,))
+        if not conn.execute("UPDATE users SET role=? WHERE id=? AND active=1", (role, person)).rowcount:
+            raise InputError("Seleccione una cuenta activa.")
+        ensure_access_manager(conn)
+        audit(conn, f"asignar_rol:{role}", "cuenta", person)
+        return
+
+    grants = set(request.form.getlist("permission"))
+    if grants.difference(PERMISSIONS):
+        raise InputError("Uno de los permisos seleccionados no existe.")
+    if grants.intersection({"work", "receive", "supervise", "receipt", "history", "owner_data"}):
+        if not grants.intersection({"view_all", "view_assigned"}):
+            raise InputError("Seleccione también un permiso de consulta de fichas.")
+    if grants.intersection({"receive", "supervise", "history"}) and "view_all" not in grants:
+        raise InputError("Recepción, supervisión e historial requieren consultar todas las fichas.")
+    name = field("name", "Nombre del rol", 60)
+    if action == "create":
+        if role in existing:
+            raise InputError("El código del rol ya existe.")
+        conn.execute("INSERT INTO roles(code,name) VALUES (?,?)", (role, name))
+    else:
+        if role not in existing:
+            raise InputError("El rol no existe.")
+        previous = permissions(conn, role)
+        if "manage_access" in previous and role == g.user["role"] and "manage_access" not in grants:
+            raise InputError("Otra cuenta autorizada debe retirar el permiso de su rol.")
+        if "work" in previous and "work" not in grants:
+            require_no_open_orders(conn, "technician IN (SELECT id FROM users WHERE role=?)", (role,))
+        conn.execute("UPDATE roles SET name=? WHERE code=?", (name, role))
+        conn.execute("DELETE FROM role_permissions WHERE role=?", (role,))
+    conn.executemany("INSERT INTO role_permissions(role,permission) VALUES (?,?)",
+                     [(role, permission) for permission in sorted(grants)])
+    ensure_access_manager(conn)
+    audit(conn, f"{action}_rol:{role}", "rol", 0)
+
+
+def require_no_open_orders(conn, condition, params):
+    # The condition is supplied by internal callers. All values are bound parameters.
+    if conn.execute("SELECT 1 FROM orders WHERE closed IS NULL AND " + condition, params).fetchone():
+        raise InputError("Reasigne las fichas abiertas antes de retirar el acceso de técnico.")
+
+
+def eligible_technicians(conn):
+    return conn.execute(USER_PERMISSIONS + """
+        WHERE rp.permission='work' AND u.active=1 ORDER BY u.username
+    """).fetchall()
 
 
 def technician_id(conn):
     person = identifier("technician")
-    if conn.execute("SELECT 1 FROM users WHERE id=? AND role='tecnico' AND active=1", (person,)).fetchone() is None:
+    if conn.execute(USER_PERMISSIONS + " WHERE rp.permission='work' AND u.active=1 AND u.id=?", (person,)).fetchone() is None:
         raise InputError("Seleccione un técnico activo.")
     return person
 
@@ -548,6 +657,7 @@ def admit_order(rut):
     work = field("work", "Trabajo a realizar", 700)
     try:
         with transaction() as conn:
+            refresh_permissions(conn, "receive")
             entry = conn.execute("""
                 SELECT r.*,w.rut FROM registrations r JOIN devices d ON d.id=r.device_id
                 JOIN owners w ON w.id=d.owner_id WHERE r.id=? AND w.rut=?
@@ -654,26 +764,29 @@ def advance(conn, order, action):
 
 
 def validate_account(username, password, role):
-    if not USERNAME.fullmatch(username) or not 12 <= len(password) <= 128 or role not in ROLES:
-        raise InputError("Use un usuario de 3 a 32 caracteres y una contraseña de 12 a 128 caracteres.")
+    if not USERNAME.fullmatch(username) or not 12 <= len(password) <= 128 or role not in roles(db()):
+        raise InputError("Revise el rol, el usuario (3 a 32 caracteres) y la contraseña (12 a 128 caracteres).")
 
 
 def update_settings():
     action = field("action", "Acción", 24)
     if action == "account":
-        if g.user["role"] != "administrador":
+        if not can("manage_access"):
             abort(403)
         username = field("username", "Usuario", 32).lower()
         password = request.form.get("password", "")
-        role = choice("role", "Rol", ROLES)
+        role = choice("role", "Rol", roles(db()))
         validate_account(username, password, role)
         password_hash = generate_password_hash(password)
         with transaction() as conn:
+            refresh_permissions(conn, "manage_access")
             item = conn.execute("INSERT INTO users(username,password,role) VALUES(?,?,?)",
                                 (username, password_hash, role)).lastrowid
             audit(conn, "crear_cuenta", "cuenta", item)
         return
     if action == "checklist":
+        if not can("configure"):
+            abort(403)
         activity = choice("activity", "Actividad", ACTIVITIES)
         year = identifier("year")
         if not 2020 <= year <= 2100:
@@ -682,6 +795,7 @@ def update_settings():
         if not 1 <= len(lines) <= 24 or any(len(line) > 140 for line in lines):
             raise InputError("Ingrese entre 1 y 24 ítems de hasta 140 caracteres, uno por línea.")
         with transaction() as conn:
+            refresh_permissions(conn, "configure")
             version = conn.execute("""SELECT COALESCE(MAX(version),0)+1 FROM checklists
                                       WHERE activity=? AND year=?""", (activity, year)).fetchone()[0]
             item = conn.execute("INSERT INTO checklists(activity,year,version,items) VALUES(?,?,?,?)",
@@ -689,6 +803,8 @@ def update_settings():
             audit(conn, "publicar_pauta", "pauta", item)
         return
     if action == "limit":
+        if not can("configure"):
+            abort(403)
         cutoff = field("cutoff", "Horario de cierre", 24, optional=True)
         capacity = field("capacity", "Tope de recepción", 5)
         if not capacity.isascii() or not capacity.isdigit():
@@ -699,21 +815,24 @@ def update_settings():
             except ValueError as exc:
                 raise InputError("Ingrese una fecha y hora válidas.") from exc
         with transaction() as conn:
+            refresh_permissions(conn, "configure")
             conn.executemany("UPDATE settings SET value=? WHERE key=?", ((cutoff, "cutoff"), (capacity, "capacity")))
             audit(conn, "limite_recepcion", "configuracion", 0)
         return
     if action == "deactivate":
-        if g.user["role"] != "administrador":
+        if not can("manage_access"):
             abort(403)
         user_id = identifier("user")
         if user_id == g.user["id"]:
             raise InputError("No puede desactivar la cuenta que está usando.")
         with transaction() as conn:
+            refresh_permissions(conn, "manage_access")
             if conn.execute("""SELECT 1 FROM orders WHERE technician=? AND closed IS NULL""",
                             (user_id,)).fetchone():
                 raise InputError("Reasigne las fichas abiertas antes de desactivar la cuenta.")
             if not conn.execute("UPDATE users SET active=0 WHERE id=? AND active=1", (user_id,)).rowcount:
                 raise InputError("La cuenta ya está inactiva.")
+            ensure_access_manager(conn)
             audit(conn, "desactivar_cuenta", "cuenta", user_id)
         return
     raise InputError("Acción desconocida.")
@@ -727,6 +846,9 @@ def register_commands(app):
         conn.executescript(Path(__file__).with_name("schema.sql").read_text())
         conn.execute("PRAGMA journal_mode=WAL")
         os.chmod(app.config["DATABASE"], 0o600)
+        with transaction() as conn:
+            initialize_roles(conn)
+        migrate_users(conn)
         defaults = [
             ("Inspeccionar carcasa y puertos", "Limpiar superficies", "Verificar ventilación"),
             ("Revisar almacenamiento", "Revisar programas de inicio", "Verificar funcionamiento"),
@@ -740,7 +862,7 @@ def register_commands(app):
 
     @app.cli.command("add-user")
     @click.argument("username")
-    @click.argument("role", type=click.Choice(list(ROLES)))
+    @click.argument("role")
     @click.password_option()
     def add_user(username, role, password):
         """Crea una cuenta individual mediante entrada oculta."""
@@ -800,7 +922,7 @@ def register_commands(app):
         descriptor, temp = tempfile.mkstemp(prefix=".backup-", dir=output.parent)
         os.close(descriptor)
         try:
-            with sqlite3.connect(temp) as target:
+            with closing(sqlite3.connect(temp)) as target:
                 db().backup(target)
                 if target.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                     raise click.ClickException("La copia no supera la comprobación de integridad.")

@@ -1,8 +1,15 @@
 PRAGMA foreign_keys = ON;
 
+CREATE TABLE IF NOT EXISTS roles (code TEXT PRIMARY KEY, name TEXT UNIQUE NOT NULL);
+CREATE TABLE IF NOT EXISTS role_permissions (
+    role TEXT NOT NULL REFERENCES roles(code) ON DELETE CASCADE,
+    permission TEXT NOT NULL, PRIMARY KEY(role,permission)
+);
+CREATE INDEX IF NOT EXISTS role_permissions_by_permission ON role_permissions(permission,role);
+
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, password TEXT NOT NULL,
-    role TEXT NOT NULL CHECK(role IN ('recepcion','tecnico','supervisor','administrador','auditor')),
+    role TEXT NOT NULL REFERENCES roles(code),
     active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1))
 );
 CREATE TABLE IF NOT EXISTS owners (

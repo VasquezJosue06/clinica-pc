@@ -30,7 +30,7 @@
                 <div><dt>Técnico</dt><dd>{{ order.technician_name }}</dd></div>
                 <div><dt>Diagnóstico inicial</dt><dd>{{ order.diagnosis }}</dd></div>
                 <div><dt>Trabajo a realizar</dt><dd>{{ order.work }}</dd></div>
-                {% if g.user.role in ['recepcion','supervisor','administrador'] %}
+                {% if can('owner_data') %}
                 <div><dt>Propietario</dt><dd>{{ order.owner }}</dd></div>
                 <div><dt>RUT</dt><dd>•••-{{ order.rut.split('-')[-1] }}</dd></div>
                 {% endif %}
@@ -38,7 +38,7 @@
                 {% if order.final_state %}<div><dt>Estado final</dt><dd>{{ order.final_state }}</dd></div>{% endif %}
                 {% if order.cancel_reason %}<div><dt>Motivo de anulación</dt><dd>{{ order.cancel_reason }}</dd></div>{% endif %}
             </dl>
-            {% if order.stage == 9 and g.user.role != 'auditor' %}
+            {% if order.stage == 9 and can('receipt') %}
             <a class="button secondary" href="{{ url_for('receipt', order_id=order.id) }}">Ver comprobante final</a>
             {% endif %}
         </section>
@@ -66,7 +66,7 @@
             <ul>{% for item in items %}<li>{{ item }} · {{ checked[loop.index0] }}</li>{% endfor %}</ul>
         </section>
         {% endif %}
-        {% if not order.closed and g.user.role == 'tecnico' %}
+        {% if not order.closed and (can('work') and g.user.id == order.technician) %}
         <section class="panel task">
             <h2>{{ steps[order.stage] }}</h2>
             <form method="post" action="{{ url_for('update_order', order_id=order.id) }}" class="form-stack">
@@ -118,7 +118,7 @@
                 <p>{{ note.body }}</p><small>{{ note.username }} · {{ note.created }} UTC</small>
                 {% if note.blocking %}
                 <p><strong>{{ 'Resuelta' if note.resolution else 'Bloquea el cierre' }}</strong>{% if note.resolution %} · {{ note.resolution }}{% endif %}</p>
-                {% if not note.resolution and not order.closed and g.user.role == 'tecnico' %}
+                {% if not note.resolution and not order.closed and (can('work') and g.user.id == order.technician) %}
                 <form method="post" action="{{ url_for('update_order', order_id=order.id) }}" class="row-form">
                     {{ csrf() }}<input type="hidden" name="action" value="resolve"><input type="hidden" name="observation" value="{{ note.id }}">
                     {{ text('resolution','Cómo se resolvió',maximum=600) }}<button type="submit">Registrar resolución</button>
@@ -127,7 +127,7 @@
                 {% endif %}
             </article>
             {% else %}<p>Sin observaciones registradas.</p>{% endfor %}
-            {% if not order.closed and order.stage >= 3 and g.user.role == 'tecnico' %}
+            {% if not order.closed and order.stage >= 3 and (can('work') and g.user.id == order.technician) %}
             <form method="post" action="{{ url_for('update_order', order_id=order.id) }}" class="form-stack">
                 {{ csrf() }}<input type="hidden" name="action" value="note">
                 {{ area('note','Nueva observación',maximum=1200) }}
@@ -136,7 +136,7 @@
             </form>
             {% endif %}
         </section>
-        {% if not order.closed and g.user.role in ['supervisor','administrador'] %}
+        {% if not order.closed and can('supervise') %}
         <details class="panel">
             <summary>Supervisar ficha</summary>
             <form method="post" action="{{ url_for('update_order', order_id=order.id) }}" class="row-form detail-form">

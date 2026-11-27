@@ -24,7 +24,7 @@ El piloto se verificó a partir del commit [`83fce37`](https://github.com/Vasque
 
 | Área | Control aplicado | Verificación incluida |
 | --- | --- | --- |
-| Acceso · OWASP A01/A07 | Cuenta individual, contraseñas con scrypt, roles comprobados en servidor y restricción a fichas asignadas. CSRF, cookie HttpOnly/SameSite, expiración y límite de intentos. | El propietario queda fuera del panel, otro técnico recibe 403 y recepción no puede cambiar el estado técnico. |
+| Acceso · OWASP A01/A07 | Cuenta individual, contraseñas con scrypt, roles configurables y permisos comprobados en servidor. Las operaciones de un técnico se limitan a las fichas asignadas. CSRF, cookie HttpOnly/SameSite, expiración y límite de intentos. | El propietario queda fuera del panel, otro técnico recibe 403 y recepción no puede cambiar el estado técnico. Las pruebas de roles comprueban creación, asignación, revocación durante una sesión y migración de SQLite. |
 | Datos y configuración · A02/A04 | Sin datos de contacto en comprobante público ni en bitácora. Clave de sesión y base local fuera de Git. Cabeceras CSP y no-store. | Se verifica la respuesta pública y la ausencia del contacto en la vista de auditoría. |
 | Validación e integridad · A05/A06/A08 | Validación de RUT y campos en servidor, SQL parametrizado, plantillas con escape, controles de orden del flujo, claves foráneas y restricción de admisión por equipo. | RUT inválido, autorización ausente, admisión repetida, nota mostrada como texto, cierre adelantado y cierre con nota bloqueante. |
 | Auditoría · A09 | Fecha UTC, acción, rol, cuenta y referencia interna. La aplicación y los triggers de SQLite impiden editar o borrar eventos mediante sus operaciones normales. | Se verifica trazabilidad y rechazo de borrado mediante SQL directo. El control no sustituye la custodia del archivo SQLite. |
@@ -32,6 +32,10 @@ El piloto se verificó a partir del commit [`83fce37`](https://github.com/Vasque
 | Configuración · A03 | Dependencias fijadas, repositorio Git, datos ficticios excluidos salvo los ejemplos de prueba. | Instalación documentada y ejecución reproducible de las pruebas. |
 
 Estas verificaciones son evidencia de desarrollo. La ejecución local no mide la carga del evento ni acredita una auditoría legal, de seguridad o de accesibilidad. Los formularios emplean etiquetas, navegación por teclado y estados con texto. El contraste y el recorrido completo con tecnologías de asistencia requieren ensayo de aceptación.
+
+## Roles configurables
+
+`rbac.py` define el catálogo de operaciones y los perfiles iniciales. `schema.sql` relaciona cada cuenta con su rol y cada rol con sus permisos. La interfaz permite crear y editar roles y asignarlos a cuentas. Los controles en servidor vuelven a comprobar los permisos al modificar fichas o accesos, y mantienen la restricción por ficha asignada. [NIST RBAC](https://csrc.nist.gov/glossary/term/role_based_access_control) · [Guía de autorización OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)
 
 ## Referencias aplicadas
 

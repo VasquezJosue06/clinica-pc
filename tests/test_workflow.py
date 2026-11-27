@@ -2,6 +2,7 @@ import re
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 from app import InputError, create_app, db, normal_rut
@@ -150,9 +151,78 @@ class WorkflowTest(unittest.TestCase):
         backup = Path(self.folder.name) / "backup.sqlite3"
         result = self.runner.invoke(args=["backup", str(backup)])
         self.assertEqual(result.exit_code, 0, result.output)
-        with sqlite3.connect(backup) as restored:
+        with closing(sqlite3.connect(backup)) as restored:
             self.assertEqual(restored.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             self.assertEqual(restored.execute("SELECT status FROM orders").fetchone()[0], "Anulada")
+
+    def test_dynamic_roles_enforce_changes_in_existing_sessions(self):
+        admin = self.login("administrador")
+        supervisor = self.login("supervisor")
+        self.assertIn("Crear rol", admin.get("/roles").text)
+        self.assertEqual(supervisor.get("/roles").status_code, 403)
+        create = {"action": "create", "role": "inspector", "name": "Inspector",
+                  "permission": ["view_all", "history"]}
+        self.assertEqual(self.post(supervisor, "/roles", create).status_code, 403)
+        self.assertEqual(self.post(admin, "/roles", create).status_code, 303)
+        self.assertIn("Inspector", admin.get("/roles").text)
+        existing_session = self.login("recepcion")
+        self.post(admin, "/roles", {"action": "assign", "user": "1", "role": "inspector"})
+        self.assertIn("Inspector", existing_session.get("/panel").text)
+        self.assertEqual(existing_session.get("/recepcion").status_code, 403)
+        self.assertEqual(existing_session.get("/historial").status_code, 200)
+        invalid = self.post(admin, "/roles", {**create, "action": "edit", "permission": ["unknown"]})
+        self.assertEqual(invalid.status_code, 303)
+        self.assertIn("no existe", admin.get("/roles").text)
+        self.assertEqual(existing_session.get("/historial").status_code, 200)
+        self.post(admin, "/roles", {**create, "action": "edit", "permission": []})
+        self.assertEqual(existing_session.get("/panel").status_code, 403)
+        self.post(admin, "/roles", {"action": "edit", "role": "administrador",
+                                    "name": "Administración", "permission": ["view_all"]})
+        self.assertIn("Otra cuenta autorizada", admin.get("/roles").text)
+        self.assertEqual(admin.get("/auditoria").status_code, 200)
+        result = self.runner.invoke(args=["init-db"])
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertEqual(existing_session.get("/historial").status_code, 403)
+        self.post(admin, "/roles", {"action": "create", "role": "taller", "name": "Equipo taller",
+                                    "permission": ["view_assigned", "work", "receipt"]})
+        self.post(admin, "/roles", {"action": "assign", "user": "2", "role": "taller"})
+        self.assertEqual(self.register("SIM-1").status_code, 303)
+        order_response = self.receive(supervisor, 1)
+        self.assertEqual(order_response.status_code, 303)
+        self.assertEqual(self.login("tecnico").get(order_response.location).status_code, 200)
+        self.post(admin, "/roles", {"action": "edit", "role": "taller", "name": "Equipo taller",
+                                    "permission": ["view_assigned"]})
+        self.assertIn("Reasigne las fichas", admin.get("/roles").text)
+
+    def test_dynamic_worker_and_legacy_migration(self):
+        legacy_path = Path(self.folder.name) / "legacy.sqlite3"
+        schema = Path(__file__).resolve().parents[1].joinpath("schema.sql").read_text()
+        legacy_schema = schema.replace("role TEXT NOT NULL REFERENCES roles(code),\n    active",
+            "role TEXT NOT NULL CHECK(role IN ('recepcion','tecnico','supervisor','administrador','auditor')),\n    active")
+        with closing(sqlite3.connect(legacy_path)) as legacy:
+            legacy.executescript(legacy_schema)
+            legacy.execute("INSERT INTO users VALUES (42,?,?,?,1)",
+                           ("equipo.legacy", generate_password_hash(self.password), "administrador"))
+            legacy.execute("INSERT INTO audit(actor_id,role,action,entity,entity_id) VALUES (42,'administrador','previo','cuenta',42)")
+            legacy.commit()
+        migrated = create_app({"TESTING": True, "DATABASE": str(legacy_path), "SECRET_KEY": "legacy"})
+        result = migrated.test_cli_runner().invoke(args=["init-db"])
+        self.assertEqual(result.exit_code, 0, result.output)
+        with migrated.app_context():
+            self.assertFalse(db().execute("PRAGMA foreign_key_check").fetchone())
+            self.assertEqual(db().execute("SELECT actor_id FROM audit").fetchone()[0], 42)
+        admin = migrated.test_client()
+        admin.get("/acceso")
+        self.assertEqual(self.post(admin, "/acceso", {"username": "equipo.legacy",
+                                                       "password": self.password}).status_code, 303)
+        self.post(admin, "/roles", {"action": "create", "role": "taller", "name": "Equipo taller",
+                                    "permission": ["view_assigned", "work"]})
+        result = migrated.test_cli_runner().invoke(args=["add-user", "taller.demo", "taller",
+                                                          "--password", self.password])
+        self.assertEqual(result.exit_code, 0, result.output)
+        with migrated.app_context():
+            self.assertEqual(db().execute("SELECT role FROM users WHERE username='taller.demo'").fetchone()[0],
+                             "taller")
 
     def test_rut_validation_and_public_headers(self):
         self.assertEqual(normal_rut("12.345.678-5"), "12345678-5")

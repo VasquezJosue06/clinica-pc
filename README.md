@@ -40,6 +40,29 @@ Abra [Clínica del PC](http://127.0.0.1:8000/). La creación del administrador s
 
 **Supervisión** puede establecer límites de admisión y publicar nuevas versiones del checklist, reasignar técnicos y anular con motivo. **Administración** gestiona cuentas. **Auditoría** consulta la bitácora y el historial por número de serie. La carga masiva de cuentas de la jornada se realiza por CLI.
 
+## Crear, editar y asignar roles
+
+1. Inicie sesión con una cuenta que tenga **Administrar roles, permisos y cuentas**. La cuenta inicial de Administración ya tiene ese permiso.
+2. Abra **Roles** y elija un código único, por ejemplo `taller_tarde`, además de un nombre visible. Marque los permisos de la función y guarde. Para un equipo técnico, elija **Consultar fichas asignadas** y **Trabajar en fichas propias y cerrar atenciones**. Añada **Emitir comprobantes** si debe entregarlos.
+3. Use **Asignar rol** para una cuenta activa. Al crear cuentas en **Configuración**, el rol nuevo aparece en la lista. Para importar cuentas por CSV, use su código en la columna `role`.
+4. Para ajustar un rol, ábralo en **Roles registrados**, modifique sus permisos y guarde. El servidor aplica el cambio en la siguiente solicitud, incluso para sesiones abiertas.
+
+Cada cuenta tiene un rol. Los cinco perfiles iniciales son configuraciones editables. Los roles y sus permisos se almacenan en SQLite. El catálogo contiene las operaciones que la aplicación sabe controlar, por lo que se pueden crear todas las combinaciones válidas desde la interfaz. La administración de roles y cuentas está reservada a un mismo permiso porque asignar una cuenta a un rol privilegiado también concede sus accesos.
+
+El sistema conserva al menos una cuenta activa habilitada para administrar accesos. Antes de quitar permisos de trabajo a una cuenta con fichas abiertas, reasigne esas fichas. Los cambios de rol y permisos quedan en la bitácora. El diseño usa control de acceso basado en roles y comprueba permisos en el servidor en cada solicitud. [NIST RBAC](https://csrc.nist.gov/glossary/term/role_based_access_control) · [Guía de autorización OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)
+
+### Actualizar una base existente
+
+Detenga el servidor y, con el entorno virtual activo, ejecute lo siguiente una vez:
+
+```bash
+python -m flask --app app backup backups/antes-de-roles.sqlite3
+python -m flask --app app init-db
+python -m flask --app app run --host 127.0.0.1 --port 8000
+```
+
+Si el nombre de respaldo ya existe, elija uno nuevo. La migración conserva las cuentas, sus identificadores, las fichas y la bitácora. Ejecutar `init-db` de nuevo conserva también los roles personalizados y sus permisos.
+
 ## Verificación y respaldo
 
 ```bash

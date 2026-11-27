@@ -4,7 +4,7 @@
 {% block body %}
 <div class="page-head split">
     <div><p class="eyebrow">{{ roles[g.user.role] }}</p><h1>Fichas de atención</h1><p class="lede">Sesión de {{ g.user.username }}.</p></div>
-    {% if g.user.role in ['recepcion','supervisor','administrador'] %}
+    {% if can('receive') %}
     <a class="button" href="{{ url_for('receive') }}">Recibir equipo</a>
     {% endif %}
 </div>

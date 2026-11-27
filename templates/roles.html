@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "forms.html" import csrf, text, select with context %}
+{% block title %}Roles y permisos{% endblock %}
+
+{% macro permission_fields(selected) %}
+<fieldset>
+    <legend>Permisos</legend>
+    {% for permission, label in catalog.items() %}
+    <label class="check">
+        <input type="checkbox" name="permission" value="{{ permission }}"{% if permission in selected %} checked{% endif %}>
+        {{ label }}
+    </label>
+    {% endfor %}
+</fieldset>
+{% endmacro %}
+
+{% block body %}
+<div class="page-head">
+    <h1>Roles y permisos</h1>
+    <p class="lede">Cree un rol, elija los permisos necesarios y asígnelo a una cuenta activa.</p>
+</div>
+
+<div class="grid">
+    <section class="panel">
+        <h2>Crear rol</h2>
+        <form method="post" class="form-stack">
+            {{ csrf() }}<input type="hidden" name="action" value="create">
+            {{ text('role','Código único (ejemplo: soporte)',maximum=32) }}
+            {{ text('name','Nombre visible',maximum=60) }}
+            {{ permission_fields([]) }}
+            <button type="submit">Crear rol</button>
+        </form>
+    </section>
+
+    <section class="panel">
+        <h2>Asignar rol</h2>
+        <form method="post" class="form-stack">
+            {{ csrf() }}<input type="hidden" name="action" value="assign">
+            <label class="field">Cuenta
+                <select name="user" required>
+                    <option value="">Seleccione una cuenta</option>
+                    {% for person in accounts if person.id != g.user.id %}
+                    <option value="{{ person.id }}">{{ person.username }} · {{ roles[person.role] }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            {{ select('role','Nuevo rol',roles.items()) }}
+            <button type="submit">Guardar asignación</button>
+        </form>
+    </section>
+</div>
+
+<h2>Roles registrados</h2>
+{% for code, label in roles.items() %}
+<details class="panel">
+    <summary>{{ label }} <small>{{ code }} · {{ grants[code]|length }} permisos</small></summary>
+    <form method="post" class="form-stack detail-form">
+        {{ csrf() }}
+        <input type="hidden" name="action" value="edit">
+        <input type="hidden" name="role" value="{{ code }}">
+        {{ text('name','Nombre visible',label,maximum=60) }}
+        {{ permission_fields(grants[code]) }}
+        <button class="secondary" type="submit">Guardar permisos</button>
+    </form>
+</details>
+{% endfor %}
+{% endblock %}
