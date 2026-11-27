@@ -1,13 +1,19 @@
 # Clínica del PC
 
-Prototipo académico para Ingeniería de Software TI3043. Implementa el recorrido desde la inscripción pública hasta el comprobante de cierre. La interfaz usa la paleta roja, blanca y oscura del manual de identidad visual de INACAP como referencia para un diseño propio de la Clínica.
+Prototipo académico para Ingeniería de Software TI3043, desarrollado con **Flask 3.1.3, SQLite y Python 3.12**. Implementa los nueve pasos del Informe EV3, desde la inscripción mediante un enlace que simula el QR hasta el cierre con comprobante y encuesta opcional.
 
-## Ejecutar la demostración
+Recepción valida el RUT y selecciona el equipo. El técnico registra verificaciones, checklist y observaciones. Supervisión y administración gestionan excepciones, pautas y cuentas. Auditoría consulta el historial por serie y la bitácora. La interfaz adapta la paleta institucional a un diseño propio de la Clínica. [Manual de identidad visual de INACAP](https://portales.inacap.cl/Assets/uploads/files/INACAP-MANUAL-RRSS-JV.pdf)
 
-Requiere Python 3.12 y los datos de zona horaria del sistema. Desde la carpeta del proyecto, en Linux o macOS:
+## Instalación y ejecución local
+
+Requiere Git, Python 3.12 y la zona horaria `America/Santiago` disponible en el sistema. Para clonar el repositorio privado se necesita una cuenta de GitHub con acceso. Si ya tiene la carpeta, comience en la creación del entorno virtual.
+
+En Linux o macOS:
 
 ```bash
-python3 -m venv .venv
+git clone https://github.com/VasquezJosue06/clinica-pc.git
+cd clinica-pc
+python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m flask --app app init-db
@@ -16,7 +22,7 @@ python -m flask --app app import-users docs/cuentas-demo.csv
 python -m flask --app app run --host 127.0.0.1 --port 8000
 ```
 
-En sistemas con [uv](https://docs.astral.sh/uv/) también se puede crear el entorno con `uv venv --python 3.12 .venv` e instalar con `uv pip install --python .venv/bin/python -r requirements.txt`. Tras activar el entorno, los comandos de Flask son los mismos.
+En sistemas con [uv](https://docs.astral.sh/uv/) también se puede crear el entorno con `uv venv --python 3.12 .venv` e instalar con `uv pip install --python .venv/bin/python -r requirements.txt`. Tras activar el entorno, los comandos de Flask son los mismos. Este procedimiento con uv se verificó desde un clon limpio.
 
 Abra [Clínica del PC](http://127.0.0.1:8000/). La creación del administrador solicita una contraseña de al menos 12 caracteres. El CSV genera claves aleatorias individuales que se muestran una vez en la terminal. Cada participante puede reemplazarla desde **Mi cuenta**. Guarde las claves fuera del repositorio y use exclusivamente datos ficticios.
 
@@ -45,4 +51,12 @@ El respaldo usa la API de copias de SQLite y comprueba la integridad antes de pu
 
 La clave de sesión local se genera en `instance/session.key` con permisos restrictivos. También se admite `CLINICA_SECRET_KEY` desde el entorno. La demostración usa SQLite y se limita a loopback: es reproducible sin servicios externos. El servidor de desarrollo sirve para la evaluación local. La operación con público requiere confirmar el entorno institucional, TLS, autorización y conservación, cifrado del volumen y de las copias, y medir disponibilidad y rendimiento con la carga prevista.
 
-Consulte la [trazabilidad y evidencia de la EV3](docs/evaluacion.md) para relacionar archivos, requisitos y validaciones.
+## Correspondencia con el Informe EV3
+
+| Sección del informe | Evidencia en el repositorio |
+| --- | --- |
+| E. Diseño, flujo y aceptación | [Aplicación y transiciones](app.py) · [Modelo persistente](schema.sql) · [Prueba de atención completa](tests/test_workflow.py#L66) |
+| F. Sistemas críticos y seguridad | [Matriz de controles y referencias ISO/OWASP](docs/evaluacion.md#sistemas-críticos-y-comprobaciones) · [Prueba de límites y recuperación](tests/test_workflow.py#L131) |
+| Correspondencia con la escala de apreciación | [Trazabilidad RF–HU–CU](docs/evaluacion.md#flujo-y-casos-de-uso) · [Resultados de instalación y pruebas](docs/resultado-de-pruebas.txt) |
+
+La referencia de implementación comprobada es [`83fce37`](https://github.com/VasquezJosue06/clinica-pc/commit/83fce376f03c98d6b42bbe79dc9a0017af0d64b2). El informe conserva la comparación de despliegue como análisis de alternativas para una operación futura.

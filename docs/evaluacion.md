@@ -1,5 +1,11 @@
 # Trazabilidad y evidencia de la EV3
 
+## Lectura junto al Informe EV3
+
+La sección E del informe describe el flujo y los criterios de aceptación. La sección F vincula los sistemas críticos con controles y resultados. La matriz de la escala remite a esta evidencia para los tres indicadores prácticos del criterio 3.1.3.
+
+El piloto se verificó a partir del commit [`83fce37`](https://github.com/VasquezJosue06/clinica-pc/commit/83fce376f03c98d6b42bbe79dc9a0017af0d64b2). Los resultados y las condiciones del ensayo están en [resultado-de-pruebas.txt](resultado-de-pruebas.txt).
+
 ## Flujo y casos de uso
 
 | EV2 | Requerimientos | Evidencia en el prototipo |
