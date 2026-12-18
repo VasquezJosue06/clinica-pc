@@ -30,6 +30,12 @@ checklist, observaciones, contacto, prueba conjunta y cierre. Desde la vista
 pública, consulte con RUT y código. Una ficha cerrada habilita comprobante y encuesta.
 Las demás cuentas de muestra están en docs/cuentas-demo.csv y docs/EV3.md.
 
+SI NO ABRE
+Compruebe que la terminal sigue ejecutando Flask y abra la dirección que
+muestra. Si el puerto 8000 está ocupado, cambie --port 8000 por --port 8001
+en el comando de arranque y abra http://127.0.0.1:8001/.
+Si falta Python o pip, siga la sección de instalación de docs/EV3.md.
+
 PARAR Y RETOMAR
 Use Ctrl+C. La base queda en instance/clinica.sqlite3. Para retomar el trabajo,
 ejecute el último comando de arranque de su sistema. Guía ampliada: docs/EV3.md.

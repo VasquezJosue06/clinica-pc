@@ -19,6 +19,11 @@ Supervisor y Administración pueden usar Tope y pautas. Administración
 también administra cuentas y roles. Puede abrir el mismo archivo en
 varias pestañas del mismo perfil para practicar con roles simultáneos.
 
+SI EL NAVEGADOR MUESTRA SOLO UNA VISTA PREVIA
+Abra directamente el archivo extraído con el navegador. Para mantener
+una vista pública y una sesión de personal, abra manualmente una pestaña
+nueva con la dirección del mismo archivo en el mismo perfil.
+
 GUARDADO
 Los datos quedan en ese perfil del navegador. Para retomar, use el mismo
 archivo en el mismo navegador. Para compartir fichas entre dispositivos,

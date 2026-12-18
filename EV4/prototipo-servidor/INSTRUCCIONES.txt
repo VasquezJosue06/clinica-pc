@@ -29,6 +29,12 @@ Supervisor y Administración acceden a Tope y pautas. Administración
 también puede crear cuentas y roles. Auditoría revisa los eventos registrados.
 Un tope de 0 deja Recepción sin límite.
 
+SI NO ABRE
+Compruebe que la terminal sigue ejecutando el servidor. Si el puerto 34399
+está ocupado, cambie --port 34399 por --port 34400 en el comando de inicio
+y abra http://127.0.0.1:34400/#inscripcion. Si el navegador no ofrece cuentas,
+entre en Acceso del equipo y despliegue Ver cuentas de demostración.
+
 PARAR Y RETOMAR
 Use Ctrl+C. La base se conserva en instance/ev4-servidor. Para retomar,
 ejecute el último comando. El README explica el QR para una red local.

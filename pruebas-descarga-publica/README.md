@@ -13,3 +13,5 @@ Los dos ejemplares EV3 del informe abrieron en 25 páginas cada uno. El informe 
 El correo fue simulado y el modo QR de red local se comprobó en el mismo PC. El servidor de la presentación, Tailscale y su inicio automático quedaron apagados. Los tiempos del piloto describen este entorno y la aceptación formal permanece pendiente.
 
 Tras reorganizar el repositorio, se copió cada carpeta de prototipo a una ubicación separada. EV3 volvió a pasar sus 11 pruebas. EV4 servidor instaló sus propias dependencias, pasó 12 pruebas y arrancó con siete cuentas de muestra. El HTML independiente abrió sin red y permitió comprobar la gestión de roles, el cupo y las pautas sin acceder a las otras carpetas.
+
+Consulte también la [reprueba del ZIP reorganizado, con cada carpeta ejecutada por separado](carpetas-independientes.md).
