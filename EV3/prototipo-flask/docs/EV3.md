@@ -15,11 +15,11 @@ Recepción valida el RUT y selecciona el equipo. El técnico registra verificaci
 
 ### Obtener el proyecto
 
-Si ya tiene la carpeta `clinica-pc`, ábrala en una terminal y pase al paso siguiente. Para clonar necesita [Git](https://git-scm.com/downloads) .
+Si ya tiene la carpeta `EV3/prototipo-flask`, ábrala en una terminal y pase al paso siguiente. Para clonar necesita [Git](https://git-scm.com/downloads) .
 
 ```bash
 git clone https://github.com/VasquezJosue06/clinica-pc.git
-cd clinica-pc
+cd clinica-pc/EV3/prototipo-flask
 ```
 
 En GitHub también puede elegir **Code → Download ZIP**, extraerlo y abrir la carpeta que contiene `app.py` y `requirements.txt`.

@@ -1,0 +1,35 @@
+CLÍNICA DEL PC · EV3 CON FLASK
+
+REQUISITOS
+Python 3.12, un navegador y permisos de escritura en esta carpeta.
+Internet para instalar paquetes la primera vez. SQLite viene con Python.
+Conserve todos los archivos de esta carpeta, incluidas templates, static y pautas.
+
+INICIAR EN LINUX O MACOS
+Abra una terminal en esta carpeta y ejecute:
+  python3.12 -m venv .venv
+  .venv/bin/python -m pip install -r requirements.txt
+  .venv/bin/python -m flask --app app init-db
+  .venv/bin/python -m flask --app app seed-demo
+  .venv/bin/python -m flask --app app run --host 127.0.0.1 --port 8000
+
+INICIAR EN WINDOWS POWERSHELL
+Abra una terminal en esta carpeta y ejecute:
+  py -3.12 -m venv .venv
+  .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+  .\.venv\Scripts\python.exe -m flask --app app init-db
+  .\.venv\Scripts\python.exe -m flask --app app seed-demo
+  .\.venv\Scripts\python.exe -m flask --app app run --host 127.0.0.1 --port 8000
+
+USAR
+Abra http://127.0.0.1:8000/. Desde Inicio, inscriba un equipo ficticio.
+En Acceso del equipo, ingrese como recepcion.demo con DemoRecepcion123.
+Busque por RUT, seleccione la inscripción y asígnela a tecnico.demo.
+Entre como tecnico.demo con DemoTecnico123. Recorra las verificaciones,
+checklist, observaciones, contacto, prueba conjunta y cierre. Desde la vista
+pública, consulte con RUT y código. Una ficha cerrada habilita comprobante y encuesta.
+Las demás cuentas de muestra están en docs/cuentas-demo.csv y docs/EV3.md.
+
+PARAR Y RETOMAR
+Use Ctrl+C. La base queda en instance/clinica.sqlite3. Para retomar el trabajo,
+ejecute el último comando de arranque de su sistema. Guía ampliada: docs/EV3.md.

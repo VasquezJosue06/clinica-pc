@@ -10,22 +10,33 @@ permissions:
 
 jobs:
   verificar:
-    name: Python 3.12 · ${{ matrix.sistema }}
+    name: Python 3.12 · ${{ matrix.sistema }} · ${{ matrix.prototipo }}
     runs-on: ${{ matrix.sistema }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         sistema: [ubuntu-latest, windows-latest, macos-latest]
+        prototipo: [EV3/prototipo-flask, EV4/prototipo-servidor]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: python -m pip install -r requirements.txt
-      - run: python -m pip check
-      - run: python -m flask --app app init-db
-      - run: python -m flask --app app seed-demo
-      - run: python -m unittest discover -s tests -v
-      - run: python -m unittest discover -s tests -v
-        working-directory: prototipos/ev4-servidor
+      - name: Instalar dependencias
+        working-directory: ${{ matrix.prototipo }}
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip check
+      - name: Preparar la base de muestra EV3
+        if: matrix.prototipo == 'EV3/prototipo-flask'
+        working-directory: ${{ matrix.prototipo }}
+        run: |
+          python -m flask --app app init-db
+          python -m flask --app app seed-demo
+      - name: Ejecutar pruebas
+        working-directory: ${{ matrix.prototipo }}
+        run: python -m unittest discover -s tests -v
+      - name: Comparar la interfaz distribuida en ambas variantes EV4
+        if: matrix.prototipo == 'EV4/prototipo-servidor'
+        run: python -c "from pathlib import Path; a=Path('EV4/prototipo-autonomo/Clinica-PC-EV4.html'); b=Path('EV4/prototipo-servidor/Clinica-PC-EV4.html'); assert a.read_bytes() == b.read_bytes()"

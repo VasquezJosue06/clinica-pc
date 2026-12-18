@@ -1,0 +1,15 @@
+test_a01_owner_requires_rut_and_independent_code (test_ev4_access.Ev4HttpAccessTests.test_a01_owner_requires_rut_and_independent_code) ... 127.0.0.1 - - [18/Dec/2026 19:28:42] "POST /api/registration HTTP/1.1" 201 -
+test_a01_permissions_follow_assignment_and_dynamic_role (test_ev4_access.Ev4HttpAccessTests.test_a01_permissions_follow_assignment_and_dynamic_role) ... 127.0.0.1 - - [18/Dec/2026 19:28:43] "POST /api/registration HTTP/1.1" 201 -
+test_a07_login_logout_and_credential_revocation (test_ev4_access.Ev4HttpAccessTests.test_a07_login_logout_and_credential_revocation) ... 127.0.0.1 - - [18/Dec/2026 19:28:45] "POST /api/login HTTP/1.1" 401 -
+test_account_lifecycle_and_role_archive (test_ev4_access.Ev4HttpAccessTests.test_account_lifecycle_and_role_archive) ... 127.0.0.1 - - [18/Dec/2026 19:28:46] "POST /api/login HTTP/1.1" 200 -
+test_concurrent_updates_use_each_case_version (test_ev4_access.Ev4HttpAccessTests.test_concurrent_updates_use_each_case_version) ... 127.0.0.1 - - [18/Dec/2026 19:28:50] "POST /api/registration HTTP/1.1" 201 -
+test_dynamic_access_administration (test_ev4_access.Ev4HttpAccessTests.test_dynamic_access_administration) ... 127.0.0.1 - - [18/Dec/2026 19:28:52] "GET /api/access HTTP/1.1" 401 -
+test_staff_session_cannot_use_public_registration_or_owner_actions (test_ev4_access.Ev4HttpAccessTests.test_staff_session_cannot_use_public_registration_or_owner_actions) ... 127.0.0.1 - - [18/Dec/2026 19:28:55] "POST /api/login HTTP/1.1" 200 -
+test_supervisor_reads_pending_registrations_and_assigned_cases_without_editing (test_ev4_access.Ev4HttpAccessTests.test_supervisor_reads_pending_registrations_and_assigned_cases_without_editing) ... 127.0.0.1 - - [18/Dec/2026 19:28:55] "POST /api/registration HTTP/1.1" 201 -
+test_contact_must_have_succeeded_on_an_authorized_channel (test_ev4_server.Ev4StageTests.test_contact_must_have_succeeded_on_an_authorized_channel) ... ok
+test_formatting_accepts_yes_and_not_applicable_but_rejects_no (test_ev4_server.Ev4StageTests.test_formatting_accepts_yes_and_not_applicable_but_rejects_no) ... ok
+test_non_formatting_checklist_also_rejects_no (test_ev4_server.Ev4StageTests.test_non_formatting_checklist_also_rejects_no) ... ok
+test_transition_rejects_skipped_stages_and_preserves_audit_history (test_ev4_server.Ev4StageTests.test_transition_rejects_skipped_stages_and_preserves_audit_history) ... ok
+----------------------------------------------------------------------
+Ran 12 tests in 15.386s
+OK

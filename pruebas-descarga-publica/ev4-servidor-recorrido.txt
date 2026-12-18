@@ -1,0 +1,4 @@
+Permisos: Supervisor y Administración ven la vista. Recepción, Técnico y Auditoría quedan fuera.
+Con tope 1, se admitió PC-0001 y quedó pendiente PC-0002.
+RUT inválido, checklist con No, observación bloqueante, contacto sin respuesta, retiro por tercero, código inválido y evento de cierre verificados.
+PC-0001 cerró Operativo, con comprobante y encuesta persistente. La ficha conservó v2 y la siguiente recibió v3.

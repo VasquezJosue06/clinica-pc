@@ -1,0 +1,25 @@
+CLÍNICA DEL PC · EV4 AUTÓNOMO
+
+REQUISITOS
+Un navegador de escritorio reciente, como Edge, Chrome o Brave, con
+almacenamiento local habilitado. Puede usarse sin internet y sin Python.
+
+INICIAR
+Abra Clinica-PC-EV4.html con doble clic o arrástrelo al navegador.
+La dirección debe empezar con file://.
+
+USAR
+Inscriba un equipo ficticio y guarde su folio y código. Entre a Acceso del
+equipo y elija una cuenta de demostración. Recepción busca por RUT y
+deriva la ficha. Técnico registra la revisión y el checklist y avanza
+hasta el cierre. En una pestaña sin sesión del personal, consulte con
+RUT y código y abra el comprobante o la encuesta.
+
+Supervisor y Administración pueden usar Tope y pautas. Administración
+también administra cuentas y roles. Puede abrir el mismo archivo en
+varias pestañas del mismo perfil para practicar con roles simultáneos.
+
+GUARDADO
+Los datos quedan en ese perfil del navegador. Para retomar, use el mismo
+archivo en el mismo navegador. Para compartir fichas entre dispositivos,
+use la edición EV4 con servidor.

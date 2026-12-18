@@ -1,0 +1,24 @@
+test_account_activation_requires_permission (test_workflow.WorkflowTest.test_account_activation_requires_permission) ... ok
+test_checklist_uploads_and_pdf_download_permissions (test_workflow.WorkflowTest.test_checklist_uploads_and_pdf_download_permissions) ... ok
+test_complete_journey_roles_audit_and_survey (test_workflow.WorkflowTest.test_complete_journey_roles_audit_and_survey) ... ok
+test_dynamic_roles_enforce_changes_in_existing_sessions (test_workflow.WorkflowTest.test_dynamic_roles_enforce_changes_in_existing_sessions) ... ok
+test_dynamic_worker_and_legacy_migration (test_workflow.WorkflowTest.test_dynamic_worker_and_legacy_migration) ... ok
+test_http_server_serves_public_pages_and_assets (test_workflow.WorkflowTest.test_http_server_serves_public_pages_and_assets) ... 127.0.0.1 - - [18/Dec/2026 19:28:53] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [18/Dec/2026 19:28:53] "GET /inscripcion HTTP/1.1" 200 -
+127.0.0.1 - - [18/Dec/2026 19:28:53] "GET /consulta HTTP/1.1" 200 -
+127.0.0.1 - - [18/Dec/2026 19:28:53] "GET /acceso HTTP/1.1" 200 -
+127.0.0.1 - - [18/Dec/2026 19:28:53] "GET /static/style.css HTTP/1.1" 200 -
+127.0.0.1 - - [18/Dec/2026 19:28:53] "GET /static/inacap-60-blanco.png HTTP/1.1" 200 -
+127.0.0.1 - - [18/Dec/2026 19:28:53] "GET /static/acceso-campus.jpg HTTP/1.1" 200 -
+127.0.0.1 - - [18/Dec/2026 19:28:53] "GET /static/account-actions.js HTTP/1.1" 200 -
+ok
+test_intake_without_equipment_data_or_power (test_workflow.WorkflowTest.test_intake_without_equipment_data_or_power) ... ok
+test_login_capacity_from_shared_address_and_repeated_attempts (test_workflow.WorkflowTest.test_login_capacity_from_shared_address_and_repeated_attempts) ... ok
+test_operations_checklist_limit_reassignment_and_backup (test_workflow.WorkflowTest.test_operations_checklist_limit_reassignment_and_backup) ... ok
+test_rut_validation_and_public_headers (test_workflow.WorkflowTest.test_rut_validation_and_public_headers) ... ok
+test_seed_demo_creates_fifteen_distinct_receptions_without_resetting_progress (test_workflow.WorkflowTest.test_seed_demo_creates_fifteen_distinct_receptions_without_resetting_progress) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 39.420s
+
+OK

@@ -1,0 +1,1 @@
+offline: rol y cuenta visibles sin recargar; perfil con configure inició sesión; tope visible en Recepción y Supervisor; pauta v2 visible y borrador intacto. Cero solicitudes HTTP/HTTPS.

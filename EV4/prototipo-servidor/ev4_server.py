@@ -30,7 +30,7 @@ from ev4_access import (
 from rbac import DEMO_ACCOUNTS, initialize_roles
 
 ROOT = Path(__file__).resolve().parent
-DEMO_HTML = ROOT.parent / "ev4-autonomo" / "Clinica-PC-EV4.html"
+DEMO_HTML = ROOT / "Clinica-PC-EV4.html"
 SHARED_DEMO_ACCOUNTS = tuple(
     (username, role, f"EV4-Practica-Compartida-{index:02d}")
     for index, (username, role, _) in enumerate(

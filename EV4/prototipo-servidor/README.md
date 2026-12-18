@@ -4,14 +4,14 @@ Esta versión usa Python 3.12 y SQLite. Las fichas se comparten entre los navega
 
 ## Preparar la demo
 
-Ejecute los comandos desde la raíz del repositorio. Internet se usa para descargar las dependencias. Después de instalarlas, el flujo local funciona sin conexión.
+Ejecute los comandos desde esta carpeta. Internet se usa para descargar las dependencias. Después de instalarlas, el flujo local funciona sin conexión.
 
 **Linux o macOS**
 
 ```bash
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python prototipos/ev4-servidor/ev4_server.py --port 34399 --demo-local instance/ev4-servidor
+.venv/bin/python ev4_server.py --port 34399 --demo-local instance/ev4-servidor
 ```
 
 **Windows PowerShell**
@@ -19,7 +19,7 @@ python3.12 -m venv .venv
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe prototipos\ev4-servidor\ev4_server.py --port 34399 --demo-local instance\ev4-servidor
+.\.venv\Scripts\python.exe ev4_server.py --port 34399 --demo-local instance\ev4-servidor
 ```
 
 Abra [la demo local](http://127.0.0.1:34399/#inscripcion). Desde **Acceso del equipo**, abra **Ver cuentas de demostración** para elegir una de las siete cuentas ficticias. Use perfiles de navegador distintos si quiere abrir varias sesiones en el mismo PC. `Ctrl+C` detiene el servidor. La carpeta `instance/ev4-servidor` conserva las fichas y cuentas de esa instalación.
@@ -43,4 +43,4 @@ La versión de la exposición usó un dominio HTTPS del anfitrión y una base fi
 
 ## Pruebas
 
-Desde esta carpeta, con las dependencias instaladas, ejecute `python -m unittest discover -s tests -v`. La aplicación usa el HTML hermano de [EV4 autónomo](../ev4-autonomo/). Mantenga ambas carpetas en sus ubicaciones al copiar el proyecto.
+Desde esta carpeta, con las dependencias instaladas, ejecute `python -m unittest discover -s tests -v`. La carpeta incluye su propio HTML y las dependencias necesarias. [Instrucciones en texto](INSTRUCCIONES.txt).

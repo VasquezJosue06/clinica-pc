@@ -1,0 +1,34 @@
+CLÍNICA DEL PC · EV4 CON SERVIDOR
+
+REQUISITOS
+Python 3.12, navegador, carpeta escribible e internet para instalar paquetes.
+Incluye su HTML, esquema SQLite, código y pruebas en esta misma carpeta.
+Use datos ficticios. Conserve juntos los archivos de esta carpeta.
+
+INICIAR EN LINUX O MACOS
+Abra una terminal en esta carpeta y ejecute:
+  python3.12 -m venv .venv
+  .venv/bin/python -m pip install -r requirements.txt
+  .venv/bin/python ev4_server.py --port 34399 --demo-local instance/ev4-servidor
+
+INICIAR EN WINDOWS POWERSHELL
+Abra una terminal en esta carpeta y ejecute:
+  py -3.12 -m venv .venv
+  .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+  .\.venv\Scripts\python.exe ev4_server.py --port 34399 --demo-local instance\ev4-servidor
+
+USAR
+Abra http://127.0.0.1:34399/#inscripcion. Inscriba un equipo y guarde el folio
+y el código. En Acceso del equipo, abra Ver cuentas de demostración. Como
+Recepción, busque por RUT y derive la ficha. Como Técnico, complete la
+verificación y el checklist y avance hasta Cierre. Luego consulte con RUT
+y código para abrir el comprobante y responder la encuesta.
+
+Use perfiles de navegador separados para mantener varias cuentas abiertas.
+Supervisor y Administración acceden a Tope y pautas. Administración
+también puede crear cuentas y roles. Auditoría revisa los eventos registrados.
+Un tope de 0 deja Recepción sin límite.
+
+PARAR Y RETOMAR
+Use Ctrl+C. La base se conserva en instance/ev4-servidor. Para retomar,
+ejecute el último comando. El README explica el QR para una red local.

@@ -19,3 +19,7 @@ La presentación incluye los resultados del ensayo original. La copia pública r
 | HTML autónomo | Se verificaron inscripción, sesión local por rol, atención hasta cierre, consulta por código y encuesta con cero solicitudes HTTP o HTTPS. | [Regresión en navegador](evidencias/evidencia-html-autonomo/navegador.txt) |
 
 En UML v1.3, la comprobación del cupo aparece al confirmar Recepción y la pauta vigente se fija al iniciar Checklist. Los controles ISO/IEC 27002:2022 que se vincularon con esas correcciones fueron 8.28 y 8.29 para el tope, y 8.32 y 8.29 para el versionado y su prueba. Los resultados corresponden a los escenarios documentados y la aceptación formal quedó pendiente.
+
+## Reprueba de la descarga pública
+
+Las dos variantes EV4 se volvieron a comprobar en una copia descargada sin sesión de GitHub. El servidor pasó su suite y el recorrido en navegador. El HTML autónomo pasó hasta cierre, comprobante y encuesta con la red deshabilitada. El [registro de ampliación](../../pruebas-descarga-publica/) conserva los resultados y los archivos de evidencia.
