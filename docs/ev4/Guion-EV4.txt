@@ -1,0 +1,264 @@
+CLÍNICA DEL PC · GUION ORAL EV4
+Josue Vasquez Jara · Ingeniería de Software TI3043
+10 minutos de exposición. Preguntas después del cierre.
+
+PREPARACIÓN
+
+Abre la PPT de la entrega y prepara el prototipo. Deja Recepción y Técnico abiertos en perfiles distintos de
+Brave, Edge o Chrome y prepara una ventana pública para la consulta.
+
+La presentación pública conserva el recorrido de la exposición. Usa datos
+ficticios y confirma que haya cupo. Abre la inscripción en tu instancia
+EV4 o usa el HTML autónomo en el mismo navegador. En ese modo, la inscripción
+parte desde el archivo y las fichas quedan guardadas en ese navegador.
+
+GUION DE 10 MINUTOS
+
+Habla con tus palabras. Los corchetes indican qué mostrar en la pantalla.
+El recorrido principal usa las láminas 1 a 8 y el prototipo.
+
+0:00–0:20 · Diapositiva 1 · Presentación
+
+«Hola, soy Josue Vasquez Jara. Cuando alguien deja un computador en la
+clínica, tiene que poder saber qué pasó con él. Les voy a mostrar cómo
+seguimos una atención desde que se inscribe hasta que se entrega.»
+
+0:20–1:00 · Diapositiva 2 · Qué se probó
+
+[Señala 8, 3 y 12 y luego el ensayo simultáneo.]
+«Para ver si el flujo aguantaba el uso real de la demo, probé ocho casos
+críticos, como la recepción y el cierre, y tres secundarios, como volver
+a consultar una encuesta. El servidor pasó doce pruebas automatizadas.
+En el ensayo público también dejé siete cuentas activas mientras se
+inscribían dos equipos. Ahora les muestro ese paso del celular al
+computador con una ficha nueva.»
+
+1:00–4:25 · Diapositiva 3 · Demostración
+
+[1:00–1:40. Abre la inscripción. Inscribe un equipo ficticio y guarda folio y código.]
+«Ya tengo dos datos importantes. Este folio identifica el equipo. Con
+el RUT y este código puedo consultar la atención más adelante.»
+
+[1:40–2:10. En Recepción, busca por RUT, señala el folio y deriva al técnico.]
+«En Recepción busco el RUT y aquí aparece el mismo folio que salió en el
+celular. Lo voy a asignar a un técnico.»
+
+[2:10–3:40. Abre Fichas como Técnico. Registra la verificación inicial.
+Muestra la versión de la pauta. Marca “No”, intenta avanzar, corrige y
+completa las etapas hasta Cierre.]
+«Aquí ya apareció la ficha asignada. Al abrir el checklist, queda
+registrada la pauta que estoy usando. Voy a marcar “No” para que se vea
+el bloqueo. Corrijo el punto y ahora sí puedo seguir.»
+
+[3:40–4:25. Cierra como Operativo. Consulta desde la vista pública con
+RUT y código. Abre el comprobante.]
+«Este es el comprobante. Si miran el folio, es el mismo que nos dio el
+celular. El equipo terminó como Operativo.»
+
+4:25–5:20 · Diapositiva 4 · Matriz y repruebas
+
+[Señala la fila C04 y compara las columnas. Luego señala C05.]
+«Lo que mostré con el “No” es una prueba de esta tabla. Esperaba que el
+sistema se quedara en el checklist. Eso ocurrió y, al corregir las
+respuestas, la ficha pasó a Observaciones. En otro caso, una observación
+pendiente frenó el siguiente paso hasta que quedó resuelta. La última
+fila muestra el mismo traspaso del celular al PC que acabamos de ver.»
+
+5:20–6:05 · Diapositiva 5 · Casos de uso y permisos
+
+[Señala un actor y sigue su línea hasta un óvalo.]
+«Aquí se ve quién hace cada cosa. El propietario inscribe y consulta.
+Recepción recibe el equipo y lo deriva. El técnico trabaja la ficha
+que le asignaron. Supervisor puede consultar y reasignar fichas.
+Desde “Tope y pautas”, Supervisor y Administración pueden cambiar el
+cupo y publicar versiones. Ahora veamos dónde entran esas reglas en
+el recorrido.»
+
+6:05–7:00 · Diapositiva 6 · Actividades
+
+[Apunta al rombo del cupo y después al recuadro de la pauta.]
+«Cuando Recepción confirma el equipo, el sistema revisa si todavía hay
+cupo. En el ensayo quedaba uno. Una ficha entró y la otra quedó
+pendiente. Más abajo, cuando se inicia el checklist, se guarda la
+versión de la pauta dentro de la ficha. Probamos publicar otra y la
+atención que ya estaba en marcha conservó la versión anterior y sus
+respuestas.»
+
+7:00–8:00 · Diapositiva 7 · Seguridad
+
+[Compara el 403 de la izquierda con el 401 de la derecha.]
+«Pensemos en dos situaciones. Si intento abrir Recepción sin sesión, el
+servidor responde 401. Si entro como Supervisor y pido Recepción, sí
+tengo sesión, pero mi rol no tiene acceso a esa vista y obtengo 403.
+También probé el QR por HTTPS. El formulario respondió 200, aunque esa
+respuesta no incluyó HSTS, así que la revisión de configuración quedó
+parcial. Los permisos y la bitácora ayudan a proteger los datos de la
+atención y a identificar quién hizo un cambio.»
+
+8:00–9:15 · Diapositiva 8 · Corrección de guardado
+
+[Señala primero “dos fichas distintas” y después “misma ficha”.]
+«Antes, dos personas podían chocar al guardar aunque estuvieran
+atendiendo equipos distintos. El sistema comprobaba una revisión de
+todo el registro. Cambié esa comparación para revisar la ficha que se
+está guardando. En la reprueba se guardaron los dos cambios de fichas
+distintas. Si alguien intenta guardar una versión antigua de la misma
+ficha, el servidor avisa con un 409 y conserva lo que ya estaba
+guardado. En la tabla, el 8.28 corresponde a la validación en el código
+y el 8.29 a las pruebas con que comprobé el cambio.»
+
+9:15–10:00 · Cierre oral, sobre la diapositiva 8
+
+«Partimos con una inscripción en el celular y terminamos con el
+comprobante del mismo folio. Lo que me interesaba demostrar era que
+cada persona pudiera hacer su parte y que la ficha conservara lo que
+se registró durante la atención. Las pruebas confirmaron ese recorrido.
+La aceptación formal del cliente sigue pendiente. Gracias.»
+
+CÓMO LEER CADA DIAPOSITIVA DE LA PPT
+
+Usa esta parte para preparar la exposición o responder preguntas. Las
+láminas 9 a 11 son de respaldo y quedan fuera de los diez minutos.
+
+1. Clínica del PC
+   Qué muestra: el nombre del proyecto y los datos de la evaluación.
+   Dónde mirar: el título. Presenta la atención de un equipo como el hilo
+   que conecta la demo, las pruebas y las correcciones.
+
+2. Qué se probó en la EV4
+   Qué muestra: 8 casos críticos, 3 secundarios y 12 pruebas automatizadas
+   del servidor. El bloque de la demo pública resume la concurrencia y el
+   bloque de HTML explica el respaldo sin internet.
+   Dónde mirar: la diferencia entre los tres números. Los 11 casos
+   describen situaciones de atención comprobadas, como el bloqueo del
+   checklist o la encuesta. Las 12 pruebas automatizadas son verificaciones
+   del servidor que se ejecutan con una suite. El ensayo de siete cuentas
+   activas y dos inscripciones muestra un escenario concreto de concurrencia.
+
+3. Demostración en vivo
+   Qué muestra: las cuatro acciones del recorrido y las dos opciones de ejecución.
+   Dónde mirar: el folio que se genera y reaparece en el PC. El folio
+   identifica la ficha. El código, junto al RUT, permite consultarla.
+   PC-0002 es el ejemplo que quedó en la lámina. Durante la exposición,
+   menciona el folio que te entregue el prototipo.
+
+4. Matriz de casos y reejecución
+   Qué muestra: tres filas que cruzan lo que se esperaba con lo que ocurrió.
+   Dónde mirar: lee una fila completa. En C04, “No” bloqueó y una pauta válida
+   de Formateo permitió guardar 15 respuestas. En C05, resolver la observación
+   abrió Verificación final. C02 documenta la derivación de PC-0002.
+
+5. Casos de uso y permisos
+   Qué muestra: los actores quedan fuera del recuadro del sistema y los
+   óvalos dentro representan acciones. Una línea une el actor con su caso
+   de uso. “include” indica una acción incluida, como verificar cupo al
+   confirmar. “extend” indica una acción adicional bajo una condición, como
+   ver el comprobante cuando la ficha está cerrada.
+   Dónde mirar: une Recepción con la derivación y después con “Verificar cupo
+   al confirmar”. En el prototipo actual, la vista “Tope y pautas” aparece a
+   quien tenga el permiso de configuración. Supervisor y Administración lo
+   traen por defecto. Recepción consulta el cupo y Técnico aplica la pauta
+   en su ficha asignada.
+
+6. Diagrama de actividades
+   Qué muestra: el recorte sigue lo que sucede al recibir la ficha y
+   abrir la pauta. Los recuadros son acciones, las flechas muestran el
+   orden y el rombo pregunta si queda cupo. Un tope de 0 deja sin límite
+   la recepción. Si se agota, el folio sigue pendiente.
+   Dónde mirar: sigue la salida “no” del rombo y luego la salida “sí”.
+   Abajo, el sistema conserva el año, versión e ítems en la ficha al iniciar
+   Checklist. La prueba del cambio a 2027 usó un reloj simulado.
+
+7. OWASP en la demo pública
+   Qué muestra: 403 para acceso fuera del rol y 401 cuando falta una sesión
+   válida. La lámina también registra el HTTPS, la revisión parcial de HSTS
+   y la relación de los controles con la Ley 21.459.
+   Dónde mirar: explica primero quién hizo la solicitud y luego el resultado.
+   Supervisor tiene sesión válida y recibe 403 al pedir Recepción. Después
+   de cerrar sesión, consultar un panel protegido dio 401. En la lámina,
+   A01 corresponde a control de acceso, A07 a autenticación y A02 a
+   configuración.
+
+8. Guardado concurrente por ficha
+   Qué muestra: dos guardados de fichas distintas devolvieron 200. Una
+   edición atrasada sobre la misma ficha devolvió 409.
+   Dónde mirar: compara ambas filas y señala la función update_case. La
+   revisión por ficha evita el conflicto entre atenciones independientes
+   y ayuda a conservar el cambio vigente cuando coinciden en una ficha.
+
+9. Pruebas de la demo pública compartida
+   Qué muestra: evidencias de la inscripción en un celular, la recepción
+   en el PC y la apertura como Técnico. PC-0002 corresponde al tramo
+   físico. PC-0007 y PC-0008 corresponden al ensayo de cierre y encuesta
+   que aparece en la lámina.
+   Dónde mirar: sigue el mismo folio entre capturas. La prueba desde otra
+   ciudad se registró como testimonio. En una reprueba posterior del
+   mismo QR, PC-0011 y PC-0012 aparecieron en Recepción y Técnico sin
+   recargar y cerraron con encuesta en móviles emulados.
+
+10. Los 11 casos de la matriz
+    Qué muestra: C01 a C08 son críticos y S01 a S03 secundarios. Cada fila
+    identifica el requisito, lo esperado, lo obtenido y la evidencia.
+    Dónde mirar: si te preguntan por una prueba, ubícala y compara ambas
+    columnas. S03, por ejemplo, verifica que la encuesta se recupera al
+    recargar. La diferencia entre las escalas EV3 y EV4 sigue documentada.
+
+11. Correcciones, controles ISO y evidencias
+    Qué muestra: cada fila une el hallazgo, el cambio en el código, el
+    control relacionado y la reprueba.
+    Dónde mirar: para el tope, usa EV3-01, update_case y los resultados
+    HTTP 200 y 422 con un cupo disponible. Para la pauta, usa EV3-02,
+    select_checklists y la conservación de las versiones por ficha. Los
+    controles 8.28 y 8.29 se relacionan con la implementación y la prueba.
+    El control 8.32 se relaciona con el historial de versiones.
+
+PREGUNTAS PARA PRACTICAR DESPUÉS DEL CIERRE
+
+Las respuestas se pueden explicar de palabra. Si necesitas apoyo, señala
+la diapositiva indicada o muestra el comportamiento en el prototipo.
+
+1. ¿Para qué sirve el folio y para qué sirve el código?
+   El folio identifica la atención. El código, junto al RUT, permite al
+   propietario consultar el estado de su ficha. Diapositiva 3.
+
+2. ¿Qué diferencia hay entre los dos diagramas UML?
+   Casos de uso muestra quién puede hacer cada operación. Actividades
+   sigue el orden del trabajo y sus decisiones. Diapositivas 5 y 6.
+
+3. ¿Qué pasa si dos recepciones intentan ocupar el último cupo?
+   En la reprueba una admisión se confirmó y la otra quedó pendiente.
+   Cuando se amplió el tope, se pudo confirmar la segunda. Diapositiva 6.
+
+4. ¿Por qué guardar una versión de la pauta por ficha?
+   Permite saber con qué ítems se hizo la revisión. Una actualización
+   puede aplicarse a una ficha nueva y la anterior conserva su pauta
+   y sus respuestas. Diapositiva 6.
+
+5. ¿Qué diferencia hay entre 401 y 403?
+   El 401 se observó cuando faltaba una sesión válida. El 403 se observó
+   al solicitar con Supervisor una vista fuera de su rol. Diapositiva 7.
+
+6. ¿Qué probaron sobre configuración y HTTPS?
+   La inscripción pública abrió por HTTPS. La revisión de configuración
+   quedó parcial porque la respuesta comprobada no incluyó HSTS. Ese
+   resultado se refiere a la respuesta observada. Diapositiva 7.
+
+7. ¿Qué hace la revisión por ficha?
+   Compara la versión que se está guardando con la versión vigente de esa
+   ficha. Dos fichas distintas se pueden guardar en paralelo. Una edición
+   atrasada de la misma ficha genera un conflicto HTTP 409. Diapositiva 8.
+
+8. ¿Por qué se citan controles ISO?
+   La exposición vincula un cambio concreto con una práctica de seguridad
+   y con la prueba que permite comprobarlo. En guardado concurrente se
+   señala la validación del cambio y su reprueba. Diapositiva 8.
+
+9. ¿Qué se puede mostrar si falla internet?
+   El HTML autónomo permite hacer el flujo dentro del navegador, con
+   cuentas de prueba locales. La parte de compartir el mismo folio entre
+   el celular y el PC corresponde a la demo pública. Diapositivas 2 y 3.
+
+10. ¿Qué quedó pendiente?
+    Queda la aceptación formal. También quedó una diferencia documentada:
+    EV3 especificaba una encuesta de 1 a 7 y en EV4 se probó la escala de
+    1 a 5. Esa diferencia se puede explicar durante las preguntas.

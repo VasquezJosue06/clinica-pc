@@ -1,0 +1,7 @@
+Servidor EV4 · tope 1 · dos intentos concurrentes: PC-0001 admitida y PC-0002 pendiente. HTTP 200 y 422.
+Servidor EV4 · al subir el tope a 2 se admitió PC-0002.
+Servidor EV4 · PC-0001 conserva 2026 v1 (12 respuestas) y PC-0002 2026 v2 (2 respuestas) al recargar. La pauta 2027 v1 quedó disponible para su año sin aplicarse aún.
+Servidor EV4 · Técnico obtuvo 403 al solicitar la configuración.
+HTML autónomo · tope 1 · dos intentos concurrentes: PC-0002 admitida y PC-0001 pendiente.
+HTML autónomo · al subir el tope a 2 se admitió PC-0001.
+HTML autónomo · PC-0002 conserva 2026 v1 (12 respuestas) y PC-0001 2026 v2 (2 respuestas) al recargar. La pauta 2027 v1 quedó disponible para su año sin aplicarse aún.

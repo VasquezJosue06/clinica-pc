@@ -1,0 +1,21 @@
+ACCESO · recepcion.demo abrió recepcion · HTTP 200
+ACCESO · tecnico3.demo abrió fichas · HTTP 200
+ACCESO · auditor.demo abrió auditoria · HTTP 200
+ACCESO · administracion.demo abrió cuentas · HTTP 200
+ACCESO · supervisor.demo abrió supervisor · HTTP 200
+ACCESO · tecnico.demo abrió fichas · HTTP 200
+ACCESO · tecnico2.demo abrió fichas · HTTP 200
+C01 · Dos propietarios enviaron desde móviles emulados con siete sesiones activas. HTTP 201: PC-0007 y PC-0008.
+RECEPCIÓN · Las dos inscripciones aparecieron en Recepción abierta sin recargar.
+S01 · Tras la primera derivación, el segundo equipo del mismo RUT seguía pendiente.
+C02 · Recepción derivó cada folio a un técnico distinto.
+ROLES · Técnico 3 no vio fichas ajenas y Supervisor obtuvo 403 en Recepción.
+C03 · Los dos técnicos guardaron la verificación inicial en paralelo con HTTP 200 en ambas fichas.
+C04 · La respuesta No bloqueó el checklist. Se corrigió para continuar.
+C05 · La observación pendiente bloqueó el avance hasta guardar la resolución.
+S02 · El intento sin respuesta mantuvo Contacto.
+C07 · Retiro por tercero exigió referencia antes de habilitar Cierre.
+CIERRE · Las dos fichas quedaron cerradas como Operativo.
+C08 / S03 · Ambos códigos incorrectos devolvieron 404. Los códigos válidos abrieron sus comprobantes y ambas encuestas se recuperaron al recargar.
+SUPERVISIÓN / AUDITORÍA · Supervisor vio ambos cierres y Auditoría encontró los dos eventos por folio.
+SESIÓN · Las siete cuentas seguían autenticadas al terminar.

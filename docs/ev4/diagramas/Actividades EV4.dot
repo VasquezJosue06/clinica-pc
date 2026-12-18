@@ -1,0 +1,95 @@
+digraph EV4 {
+  graph [rankdir=TB, bgcolor="white", pad=.25, nodesep=.26, ranksep=.28, fontname="DejaVu Sans", fontsize=21,
+         label="Clínica del PC · Actividades EV4 · v1.3", labelloc=t, labeljust=l, newrank=true];
+  node [fontname="DejaVu Sans", fontsize=10, shape=box, style="rounded,filled", color="#a4adb9", fillcolor="#f8fafc", margin=".12,.06"];
+  edge [fontname="DejaVu Sans", fontsize=9, color="#526071", fontcolor="#394657", arrowsize=.72];
+  inicio [shape=circle, label="", width=.20, fixedsize=true, style=filled, fillcolor="#232933", color="#232933"];
+  fin [shape=doublecircle, label="", width=.23, fixedsize=true, style=filled, fillcolor="#232933", color="#232933"];
+  subgraph cluster_ingreso {
+    label="Propietario y Recepción"; labeljust=l; style=rounded; color="#c4a8ad";
+    modo [shape=diamond, label="¿Cómo se abre\nla inscripción?"];
+    archivo [label="Abrir Inscripción en el HTML (file://)"];
+    qr [label="Escanear el QR público HTTPS"];
+    modo -> archivo [label="[archivo]"]; modo -> qr [label="[demo pública compartida]"];
+    archivo -> m_inscribir; qr -> m_inscribir;
+    {rank=same; archivo; qr}
+    m_inscribir -> inscribir;
+    m_inscribir [shape=diamond, label="", width=.18, height=.18, fixedsize=true, margin=0, style=filled];
+    inscribir [label="1. Propietario envía\nRUT y datos ficticios del equipo"];
+    rut [shape=diamond, label="¿RUT y datos\nválidos?"];
+    error_rut [label="Mostrar error y corregir"];
+    folio [label="Crear folio pendiente y entregar código\nServidor: folio disponible en otros dispositivos"];
+    recibir [label="2. Recepción inicia sesión,\nbusca por RUT y verifica el mismo folio"];
+    asignar [label="Confirmar recepción y\nderivar a un técnico activo"];
+    inscribir -> rut; rut -> folio [label="[sí]"]; rut -> error_rut [label="[no]"]; error_rut -> m_inscribir [constraint=false];
+    cupo [shape=diamond, label="¿Hay cupo o\ntope 0?"];
+    espera_cupo [label="Mostrar aviso. La ficha sigue pendiente"];
+    folio -> recibir -> cupo;
+    cupo -> asignar [label="[sí]"];
+    cupo -> espera_cupo [label="[no]"]; espera_cupo -> recibir [constraint=false, label="cuando haya cupo"];
+    {rank=same; cupo; espera_cupo}
+    {rank=same; rut; error_rut}
+  }
+  subgraph cluster_atencion {
+    label="Técnico asignado y aplicación"; labeljust=l; style=rounded; color="#c4a8ad";
+    inicial [label="3. Registrar datos técnicos, servicios\ny verificación inicial"];
+    m_checklist -> checklist;
+    m_checklist [shape=diamond, label="", width=.18, height=.18, fixedsize=true, margin=0, style=filled];
+    checklist [label="4. Completar checklist del servicio"];
+    checklist_ok [shape=diamond, label="¿Completo y\nsin «No»?"];
+    resolver_lista [label="Completar o corregir respuestas"];
+    observaciones [label="5. Registrar observaciones"];
+    m_bloqueos -> bloqueos;
+    m_bloqueos [shape=diamond, label="", width=.18, height=.18, fixedsize=true, margin=0, style=filled];
+    bloqueos [shape=diamond, label="¿Hay un bloqueo\nsin resolver?"];
+    resolver_obs [label="Guardar resolución"];
+    ver_final [label="6. Guardar verificación final"];
+    m_contacto -> contacto;
+    m_contacto [shape=diamond, label="", width=.18, height=.18, fixedsize=true, margin=0, style=filled];
+    contacto [label="7. Registrar intento por\nun canal autorizado"];
+    avisado [shape=diamond, label="¿Propietario\navisado?"];
+    espera [label="Guardar «Sin respuesta» y\nreintentar el contacto"];
+    m_conjunta -> conjunta;
+    m_conjunta [shape=diamond, label="", width=.18, height=.18, fixedsize=true, margin=0, style=filled];
+    conjunta [label="8. Registrar prueba conjunta y retiro"];
+    retiro [shape=diamond, label="¿Tercero sin\nreferencia?"];
+    ref [label="Ingresar referencia de autorización"];
+    cierre [label="9. Guardar cierre con estado final\ny registrar evento en bitácora"];
+    permiso [shape=note, style=filled, fillcolor="#fff4df", color="#bb9658",
+       label="Supervisor configura el tope y publica las pautas anuales.\nUna publicación nueva conserva las pautas anteriores.\nTécnico: solo sus fichas y la pauta ya aplicada.\nServidor: base compartida · HTML autónomo: navegador."];
+    fijar_pauta [label="Seleccionar pauta vigente por servicio, año y versión\nGuardar copia de ítems y versión en la ficha"];
+    inicial -> fijar_pauta -> m_checklist; checklist -> checklist_ok;
+    checklist_ok -> resolver_lista [label="[no]"]; resolver_lista -> m_checklist [constraint=false];
+    checklist_ok -> observaciones [label="[sí]"]; observaciones -> m_bloqueos;
+    bloqueos -> resolver_obs [label="[sí]"]; resolver_obs -> m_bloqueos [constraint=false];
+    bloqueos -> ver_final [label="[no]"]; ver_final -> m_contacto; contacto -> avisado;
+    avisado -> espera [label="[no]"]; espera -> m_contacto [constraint=false];
+    avisado -> m_conjunta [label="[sí]"]; conjunta -> retiro;
+    retiro -> ref [label="[sí]"]; ref -> m_conjunta [constraint=false];
+    retiro -> cierre [label="[no]"];
+    {rank=same; inicial; permiso}
+    {rank=same; checklist_ok; resolver_lista}
+    {rank=same; bloqueos; resolver_obs}
+    {rank=same; avisado; espera}
+    {rank=same; retiro; ref}
+    inicial -> permiso [style=dashed, arrowhead=none, constraint=false];
+  }
+  subgraph cluster_salida {
+    label="Propietario y aplicación"; labeljust=l; style=rounded; color="#c4a8ad";
+    m_consulta -> consulta;
+    m_consulta [shape=diamond, label="", width=.18, height=.18, fixedsize=true, margin=0, style=filled];
+    consulta [label="Ingresar RUT y código de consulta"];
+    cred [shape=diamond, label="¿Coinciden?"];
+    rechazo [label="Mostrar error y corregir datos"];
+    ver [label="Mostrar ficha cerrada y comprobante"];
+    quiere [shape=diamond, label="¿Responde\nla encuesta?"];
+    encuesta [label="Guardar calificación y comentario opcional\nServidor: base compartida · archivo: navegador"];
+    consulta -> cred;
+    cred -> rechazo [label="[no]"]; rechazo -> m_consulta [constraint=false];
+    cred -> ver [label="[sí]"]; ver -> quiere;
+    quiere -> encuesta [label="[sí]"];
+    {rank=same; cred; rechazo}
+  }
+  inicio -> modo; asignar -> inicial; cierre -> m_consulta;
+  quiere -> fin [label="[no]"]; encuesta -> fin;
+}

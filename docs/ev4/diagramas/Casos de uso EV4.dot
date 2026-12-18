@@ -1,0 +1,50 @@
+digraph EV4 {
+  graph [rankdir=LR, bgcolor="white", pad=.25, nodesep=.22, ranksep=.72, fontname="DejaVu Sans", fontsize=21,
+         label="Clínica del PC · Casos de uso EV4 · v1.3", labelloc=t, labeljust=l];
+  node [fontname="DejaVu Sans", fontsize=11, shape=ellipse, style=filled, color="#7a4350", fillcolor="#fff5f6", margin=".15,.07"];
+  edge [fontname="DejaVu Sans", fontsize=9, color="#535964", fontcolor="#424956", dir=none];
+  propietario [shape=plaintext, label="«actor»\nPropietario"];
+  recepcion [shape=plaintext, label="«actor»\nRecepción"];
+  tecnico [shape=plaintext, label="«actor»\nTécnico"];
+  supervisor [shape=plaintext, label="«actor»\nSupervisor"];
+  admin [shape=plaintext, label="«actor»\nAdministración"];
+  auditor [shape=plaintext, label="«actor»\nAuditoría"];
+  subgraph cluster_ev4 {
+    label="EV4 · Demo pública compartida y HTML autónomo"; labeljust=l; fontsize=15;
+    style="rounded,filled"; color="#a4adb9"; fillcolor="#f8fafc"; margin=18;
+    inscribir [label="Inscribir equipo"];
+    consultar [label="Consultar atención"];
+    validar_codigo [label="Validar RUT y código"];
+    comprobante [label="Ver comprobante"];
+    encuesta [label="Responder encuesta"];
+    recibir [label="Validar RUT de recepción\ny derivar a técnico"];
+    renovar [label="Renovar código de consulta"];
+    trabajar [label="Atender y cerrar\nfichas asignadas"];
+    inscripciones [label="Consultar inscripciones\npendientes"];
+    supervisar [label="Supervisor: consultar fichas\ny reasignar las activas"];
+    configurar_tope [label="Configurar tope de admisiones"];
+    publicar_pauta [label="Publicar y consultar pautas\nanuales por servicio"];
+    verificar_cupo [label="Verificar cupo al confirmar"];
+    fijar_pauta [label="Fijar año, versión e ítems\nal iniciar Checklist"];
+    bitacora [label="Consultar bitácora\nde atenciones"];
+    cuentas [label="Gestionar cuentas,\nroles y permisos"];
+    acceder [label="Iniciar sesión del personal\n(cuentas de prueba en modo demo)"];
+    {rank=same; inscribir; consultar; recibir; renovar; trabajar; inscripciones; supervisar; configurar_tope; publicar_pauta; bitacora; cuentas; acceder}
+    variantes [shape=note, style=filled, color="#bb9658", fillcolor="#fff4df",
+       label="QR público HTTPS → Inscripción.\nCelular, PC y técnico usan el mismo folio en el servidor.\nSiete cuentas de prueba · permisos por rol y ficha.\nHTML autónomo: registro local en el navegador."];
+    {rank=same; comprobante; encuesta; validar_codigo; verificar_cupo; fijar_pauta; variantes}
+    inscribir -> variantes [style=dashed, color="#bb9658"];
+    recibir -> verificar_cupo [style=dashed, dir=forward, arrowhead=open, label="«include»"];
+    trabajar -> fijar_pauta [style=dashed, dir=forward, arrowhead=open, label="«include»"];
+    consultar -> validar_codigo [style=dashed, dir=forward, arrowhead=open, label="«include»"];
+    comprobante -> consultar [style=dashed, dir=forward, arrowhead=open, constraint=false, label="«extend» [ficha cerrada]"];
+    encuesta -> consultar [style=dashed, dir=forward, arrowhead=open, constraint=false, label="«extend» [ficha cerrada]"];
+  }
+  {rank=same; propietario; recepcion; tecnico; supervisor; admin; auditor}
+  propietario -> {inscribir consultar};
+  recepcion -> {recibir renovar acceder};
+  tecnico -> {trabajar acceder};
+  supervisor -> {inscripciones supervisar configurar_tope publicar_pauta acceder};
+  admin -> {recibir renovar supervisar configurar_tope publicar_pauta bitacora cuentas acceder};
+  auditor -> {bitacora acceder};
+}

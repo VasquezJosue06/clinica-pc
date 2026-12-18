@@ -27,3 +27,5 @@ jobs:
       - run: python -m flask --app app init-db
       - run: python -m flask --app app seed-demo
       - run: python -m unittest discover -s tests -v
+      - run: python -m unittest discover -s tests -v
+        working-directory: prototipos/ev4-servidor

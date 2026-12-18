@@ -1,0 +1,17 @@
+OK · Archivo file:// aislado. Base: 11 fichas de ejemplo y 7 cuentas, todas probadas con autocompletado. Nueve pestañas con sesiones locales abiertas. Administración inició en Cuentas y roles.
+OK · C01 · Inscripción del archivo rechazó RUT inválido y luego aceptó dos formularios válidos.
+OK · Dos inscripciones simultáneas desde dos pestañas públicas del archivo. Recepción abierta recibió ambas sin recargar.
+OK · Recepción asignó PC-0001 y PC-0002 a técnicos distintos. Cada técnico recibió su ficha y Supervisión vio ambas en lectura.
+OK · Dos técnicos guardaron desde sus formularios abiertos: ambas revisiones avanzaron a 2, un solo guardado por cuenta, sin recargar ni reintentar.
+OK · C04 · Checklist con una respuesta No bloqueó el avance.
+OK · Checklist válido guardado y Observaciones habilitadas.
+OK · Observación bloqueante visible.
+OK · C07 · Retiro por tercero exigió referencia y la aceptó.
+OK · PC-0001 completó checklist, bloqueo y resolución, verificación final, contacto con reintento, prueba conjunta y cierre Operativo.
+OK · C08 · La consulta rechazó un código incorrecto.
+OK · Supervisión mostró una ficha cerrada y otra en curso. Auditoría mostró apertura y cierre.
+OK · Cada sesión pública consultó su ficha con su código. El propietario de la cerrada abrió su comprobante y respondió la encuesta.
+OK · Acceso bloqueado en la demo local: anónimo sin panel, técnico sin auditoría ni ficha ajena, auditor sin administración.
+OK · Administración creó un rol y una cuenta. La cuenta inició sesión y su vista quedó limitada a las fichas propias.
+OK · Cerrar sesión de un técnico dejó las otras sesiones activas.
+{"principal":"PC-0001","segunda":"PC-0002","red_http_solicitudes":0}
