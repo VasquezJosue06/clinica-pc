@@ -1,5 +1,6 @@
 """Serve the EV4 HTML and its shared demo data on a trusted local network."""
 import argparse
+from contextlib import closing
 from datetime import datetime, timezone
 from ipaddress import IPv4Address
 from email.message import EmailMessage
@@ -42,7 +43,7 @@ def prepare_shared_demo(folder, demo_accounts=SHARED_DEMO_ACCOUNTS):
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     accounts = folder / "cuentas-ficticias.sqlite3"
     cases = folder / "fichas-ficticias.sqlite3"
-    with sqlite3.connect(accounts) as db:
+    with closing(sqlite3.connect(accounts)) as db, db:
         db.executescript((ROOT / "schema.sql").read_text())
         db.execute("BEGIN IMMEDIATE")
         initialize_roles(db)
@@ -367,7 +368,7 @@ class DemoServer(ThreadingHTTPServer):
         self.mail_stop = Event()
         self.mail_host = os.getenv("EV4_SMTP_HOST")
         self.mail_from = os.getenv("EV4_SMTP_FROM")
-        with sqlite3.connect(database) as db:
+        with closing(sqlite3.connect(database)) as db, db:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("""CREATE TABLE IF NOT EXISTS snapshot(
                 id INTEGER PRIMARY KEY CHECK(id = 1), revision INTEGER NOT NULL, data TEXT
@@ -421,7 +422,7 @@ class DemoServer(ThreadingHTTPServer):
 
     def deliver_surveys(self, port):
         while not self.mail_stop.is_set():
-            with sqlite3.connect(self.database) as db:
+            with closing(sqlite3.connect(self.database)) as db, db:
                 item = db.execute("""SELECT folio, closed_at, recipient FROM survey_mail
                     WHERE sent = 0 AND retry_after <= unixepoch() ORDER BY rowid LIMIT 1""").fetchone()
             if not item:
@@ -447,15 +448,15 @@ class DemoServer(ThreadingHTTPServer):
                     smtp.send_message(message)
             except (OSError, ValueError, KeyError, smtplib.SMTPException) as error:
                 print(f"Encuesta {folio}: el envío se reintentará ({type(error).__name__}).", flush=True)
-                with sqlite3.connect(self.database) as db:
+                with closing(sqlite3.connect(self.database)) as db, db:
                     db.execute("UPDATE survey_mail SET retry_after = unixepoch() + 300 WHERE folio = ? AND closed_at = ?",
                                (folio, closed_at))
             else:
-                with sqlite3.connect(self.database) as db:
+                with closing(sqlite3.connect(self.database)) as db, db:
                     db.execute("UPDATE survey_mail SET sent = 1 WHERE folio = ? AND closed_at = ?", (folio, closed_at))
 
     def register(self, registration):
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             revision, raw = db.execute("SELECT revision, data FROM snapshot WHERE id = 1").fetchone()
             data = json.loads(raw) if raw else {"records": [], "events": [], "nextFolio": 1}
@@ -481,7 +482,7 @@ class DemoServer(ThreadingHTTPServer):
         return code
 
     def manage_access(self, account, request):
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             # Take the same lock as a case update before changing who may work on it.
             db.execute("BEGIN IMMEDIATE")
             _, data = self.read_state(db)
@@ -489,7 +490,7 @@ class DemoServer(ThreadingHTTPServer):
             self.access.manage(account, request, open_cases)
 
     def configuration(self, token, request=None):
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             db.execute("BEGIN IMMEDIATE" if request is not None else "BEGIN")
             current = self.access.current(token)
             if not current:
@@ -508,7 +509,7 @@ class DemoServer(ThreadingHTTPServer):
     def reissue_code(self, folio, rut, actor):
         if not isinstance(rut, str) or len(rut) > 12 or not valid_rut(rut):
             return None
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             revision, data = self.read_state(db)
             record = next((row for row in data["records"] if row["folio"] == folio and not row.get("sample")
@@ -534,7 +535,7 @@ class DemoServer(ThreadingHTTPServer):
                    (revision + 1, json.dumps(data, ensure_ascii=False)))
 
     def panel(self, view, account):
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             revision, data = self.read_state(db)
         records = data["records"]
         if view == "recepcion":
@@ -605,7 +606,7 @@ class DemoServer(ThreadingHTTPServer):
         rut, code = request.get("rut"), lookup_code(request.get("code"))
         if not isinstance(rut, str) or len(rut) > 12 or not valid_rut(rut) or code is None:
             return {"message": "Revisa el RUT y el código de consulta."}, 404
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             db.execute("BEGIN IMMEDIATE" if save_survey else "BEGIN")
             match = db.execute("SELECT folio FROM lookup_codes WHERE code_hash=?", (digest(code),)).fetchone()
             revision, data = self.read_state(db)
@@ -648,7 +649,7 @@ class DemoServer(ThreadingHTTPServer):
         if type(supplied_revision) is not int or not isinstance(changes, dict) or not changes:
             return {"message": "Cambios inválidos."}, 400
         username = account["username"]
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             current_account = self.access.account(username)
             if not current_account or self.access.credential(current_account) != self.access.credential(account):

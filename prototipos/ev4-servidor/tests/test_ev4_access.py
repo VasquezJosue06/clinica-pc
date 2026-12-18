@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -19,7 +20,7 @@ PASSWORD = "EV4-only-fixture-2026"
 
 
 def make_accounts(database):
-    with sqlite3.connect(database) as db:
+    with closing(sqlite3.connect(database)) as db, db:
         db.executescript("""
             CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
             CREATE TABLE roles (code TEXT PRIMARY KEY, name TEXT);
@@ -169,12 +170,12 @@ class Ev4HttpAccessTests(unittest.TestCase):
         self.assertEqual(self.panel("tecnico", tech_a)["data"]["records"], [])
         records_b = self.panel("tecnico", tech_b)["data"]["records"]
         self.assertIn(first["folio"], [row["folio"] for row in records_b])
-        with sqlite3.connect(self.accounts) as db:
+        with closing(sqlite3.connect(self.accounts)) as db, db:
             db.execute("DELETE FROM role_permissions WHERE role='turno' AND permission='view_assigned'")
         try:
             self.request("/api/panel?view=tecnico", 403, cookie=tech_a)
         finally:
-            with sqlite3.connect(self.accounts) as db:
+            with closing(sqlite3.connect(self.accounts)) as db, db:
                 db.execute("INSERT INTO role_permissions VALUES ('turno','view_assigned')")
         audit = self.panel("auditoria", auditor)
         self.assertTrue(all(set(row) <= {"folio", "assignee", "stage", "closedAt", "finalState"}
@@ -207,11 +208,11 @@ class Ev4HttpAccessTests(unittest.TestCase):
         self.request("/api/owner/lookup", 404, data)
         self.request("/api/owner/lookup", 200, {**data, "code": renewed["code"]})
         legacy = "Aa01234567890123456789_-"
-        with sqlite3.connect(self.server.database) as db:
+        with closing(sqlite3.connect(self.server.database)) as db, db:
             db.execute("UPDATE lookup_codes SET code_hash=? WHERE folio=?",
                        (sha256(legacy.encode()).hexdigest(), entry["folio"]))
         self.request("/api/owner/lookup", 200, {**data, "code": legacy})
-        with sqlite3.connect(self.server.database) as db:
+        with closing(sqlite3.connect(self.server.database)) as db, db:
             stored = db.execute("SELECT code_hash FROM lookup_codes WHERE folio=?", (entry["folio"],)).fetchone()[0]
         self.assertEqual(len(stored), 64)
         self.assertNotEqual(stored, renewed["code"])
@@ -302,7 +303,7 @@ class Ev4HttpAccessTests(unittest.TestCase):
         self.request("/api/panel?view=auditoria", 403, cookie=worker)
         self.request("/api/access", 422, {"action": "edit-role", "role": "administrador",
                                          "name": "Administración", "grants": ["audit"]}, admin)
-        with sqlite3.connect(self.accounts) as db:
+        with closing(sqlite3.connect(self.accounts)) as db, db:
             actions = {row[0] for row in db.execute("SELECT action FROM audit")}
         self.assertTrue({"create_rol:apoyo_qa", "crear_cuenta", "edit_rol:apoyo_qa", "asignar_rol:recepcion"} <= actions)
 
@@ -365,7 +366,7 @@ class Ev4HttpAccessTests(unittest.TestCase):
         self.request("/api/logout", 200, {}, token)
         self.request("/api/panel?view=auditoria", 401, cookie=token)
         token = self.login("auditoria.qa")
-        with sqlite3.connect(self.accounts) as db:
+        with closing(sqlite3.connect(self.accounts)) as db, db:
             db.execute("UPDATE users SET session_version=session_version+1 WHERE username='auditoria.qa'")
         self.request("/api/panel?view=auditoria", 401, cookie=token)
 
